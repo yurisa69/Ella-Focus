@@ -1,0 +1,18 @@
+# Ella 上游锁定记录，阶段1最小构建
+# 升版时整组一起换，不混通道、不混版本。
+upstream_repo=https://github.com/mozilla-firefox/firefox.git
+upstream_tag=FIREFOX_162_0_2_RELEASE
+upstream_commit=240969af5975604545e2a230c17bcb3868808f45
+focus_version=162.0.2
+android_components_version=162.0.2
+geckoview_artifact=org.mozilla.geckoview:geckoview-omni-arm64-v8a:162.0.20261218144139
+geckoview_channel=release/stable
+moz_build_date=20261218144139
+abi=arm64-v8a
+compile_sdk=37.2
+min_sdk=26
+target_sdk=37
+gradle=9.9.1
+android_gradle_plugin=9.5.1
+kotlin=2.4.21
+jdk=21

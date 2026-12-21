@@ -1,0 +1,12 @@
+# Ella 阶段1 mozconfig 记录
+# 构建形态：GeckoView Artifact Mode，只用 Mozilla Maven 现成 GeckoView 构件，不编 Gecko 内核。
+# CI 中不跑 mach configure；patches/ella-mozconfig.gradle 按本文件语义合成 gradle.mozconfig，
+# substs 值与 upstream.lock 对齐。改这里必须同步改补丁和锁定记录。
+ac_add_options --enable-application=mobile/android
+ac_add_options --target=aarch64
+ac_add_options --enable-artifact-builds
+ac_add_options --enable-release
+mk_add_options MOZ_OBJDIR=./objdir-ella
+# MOZ_ANDROID_SUBPROJECT=focus
+# MOZ_UPDATE_CHANNEL=release
+# MOZILLA_OFFICIAL=1（只为让 GeckoView 依赖解析到官方 arm64 构件名）
