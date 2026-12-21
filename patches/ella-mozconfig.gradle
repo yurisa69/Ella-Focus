@@ -1,0 +1,81 @@
+/* Ella 阶段1补丁：替代上游 mobile/android/gradle/mozconfig.gradle。
+ * 上游原文件要求 mach configure 生成 config.status.json；Ella 走 GeckoView
+ * Artifact Mode 现成构件加 Gradle 直编，这里按 mozconfig.ella 与
+ * upstream.lock 合成同结构配置。升版时与 upstream.lock 同步修改。 */
+
+def ellaTopsrcdir = file(buildscript.getSourceFile()).getParentFile().getParentFile().getParentFile().getParentFile().absolutePath
+def ellaTopobjdir = new File(ellaTopsrcdir, "objdir-ella").absolutePath
+new File(ellaTopobjdir).mkdirs()
+
+gradle.ext.mozconfig = [
+    topsrcdir: ellaTopsrcdir,
+    topobjdir: ellaTopobjdir,
+    defines: [:],
+    source_repo: [:],
+    substs: [
+        MOZ_BUILD_APP: 'mobile/android',
+        MOZ_ANDROID_SUBPROJECT: 'focus',
+        MOZ_APP_NAME: 'focus',
+        MOZ_APP_BASENAME: 'Focus',
+        MOZ_APP_DISPLAYNAME: 'Firefox Focus',
+        MOZ_APP_ID: '{ec8030f7-c20a-464f-9b0e-13a3a9e97384}',
+        MOZ_APP_VENDOR: 'Mozilla',
+        MOZ_APP_UA_NAME: 'Firefox',
+        MOZ_APP_VERSION: '162.0.2',
+        MOZILLA_VERSION: '162.0.2',
+        GRE_MILESTONE: '162.0.2',
+        MOZ_UPDATE_CHANNEL: 'release',
+        RELEASE_OR_BETA: true,
+        NIGHTLY_BUILD: false,
+        MOZILLA_OFFICIAL: true,
+        MOZ_ARTIFACT_BUILDS: true,
+        COMPILE_ENVIRONMENT: false,
+        MOZ_AUTOMATION: false,
+        MOZ_DEBUG: false,
+        MOZ_CODE_COVERAGE: false,
+        MOZ_ASAN: false,
+        MOZ_CRASHREPORTER: false,
+        MOZ_WEBRTC: true,
+        MOZ_ANDROID_DEBUGGABLE: true,
+        MOZ_ANDROID_GECKOVIEW_LITE: false,
+        MOZ_ANDROID_HLS_SUPPORT: true,
+        MOZ_ANDROID_FAT_AAR_ARCHITECTURES: '',
+        MOZ_ANDROID_MIN_SDK_VERSION: 26,
+        MOZ_ANDROID_CONTENT_SERVICE_COUNT: 3,
+        MOZ_APPSERVICES_IN_TREE: false,
+        DOWNLOAD_ALL_GRADLE_DEPENDENCIES: false,
+        MOZ_INCLUDE_SOURCE_INFO: false,
+        ENABLE_MOZSEARCH_PLUGIN: false,
+        ANDROID_CPU_ARCH: 'arm64-v8a',
+        ANDROID_SDK_ROOT: System.getenv('ANDROID_HOME') ?: System.getenv('ANDROID_SDK_ROOT') ?: '',
+        ANDROID_BUILD_TOOLS_VERSION: '37.0.0',
+        ANDROID_NDK_MAJOR_VERSION: '28',
+        ANDROID_NDK_MINOR_VERSION: '0',
+        OMNIJAR_NAME: 'omni.ja',
+        DLL_PREFIX: 'lib',
+        DLL_SUFFIX: '.so',
+        PYTHON3: 'python3',
+        GRADLE_GLEAN_PARSER_VENV: new File(ellaTopobjdir, 'glean-venv').absolutePath,
+        ALLOW_INSECURE_GRADLE_REPOSITORIES: false,
+        GRADLE_MAVEN_REPOSITORIES: [
+            'https://maven.mozilla.org/maven2',
+            'https://dl.google.com/dl/android/maven2',
+            'https://repo.maven.apache.org/maven2',
+            'https://plugins.gradle.org/m2',
+        ],
+    ],
+]
+
+gradle.ext.configureMavenRepositories = { handler ->
+    gradle.mozconfig.substs.GRADLE_MAVEN_REPOSITORIES.each { repository ->
+        handler.maven {
+            url = repository
+            if (repository =~ /maven\.mozilla\.org|\/mozilla\/?$/) {
+                content {
+                    includeGroupAndSubgroups("org.mozilla")
+                    includeGroupAndSubgroups("com.github.mozsearch")
+                }
+            }
+        }
+    }
+}
