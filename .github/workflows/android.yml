@@ -57,6 +57,13 @@ jobs:
       - name: 稀疏取上游并应用最小补丁
         run: bash scripts/fetch-upstream.sh "$GITHUB_WORKSPACE/upstream"
 
+      - name: 创建 Glean parser venv
+        run: |
+          set -euo pipefail
+          python3 -m venv upstream/objdir-ella/glean-venv
+          upstream/objdir-ella/glean-venv/bin/python -m pip install --disable-pip-version-check glean-parser==23.0.1
+          upstream/objdir-ella/glean-venv/bin/python -c "import glean_parser; print('glean_parser import OK')"
+
       - name: 构建 Focus arm64 Debug APK
         working-directory: upstream/mobile/android/focus-android
         run: |
