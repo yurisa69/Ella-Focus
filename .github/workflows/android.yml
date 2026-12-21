@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m venv upstream/objdir-ella/glean-venv
-          upstream/objdir-ella/glean-venv/bin/python -m pip install --disable-pip-version-check glean-parser==23.0.1
+          upstream/objdir-ella/glean-venv/bin/python -m pip install --disable-pip-version-check glean-parser==22.1.2
           upstream/objdir-ella/glean-venv/bin/python -c "import glean_parser; print('glean_parser import OK')"
 
       - name: 构建 Focus arm64 Debug APK
