@@ -12,7 +12,7 @@ git clone --filter=blob:none --no-checkout --depth 1 --branch "$upstream_tag" \
   "$upstream_repo" "$DEST"
 cd "$DEST"
 git sparse-checkout init --cone
-git sparse-checkout set mobile/android gradle
+git sparse-checkout set mobile/android gradle netwerk/dns browser/extensions/webcompat
 git checkout --quiet
 
 actual="$(git rev-parse HEAD)"
