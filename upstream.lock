@@ -15,4 +15,4 @@ target_sdk=37
 gradle=9.9.1
 android_gradle_plugin=9.5.1
 kotlin=2.4.21
-jdk=21
+jdk=25
