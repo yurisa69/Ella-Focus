@@ -511,7 +511,8 @@ adv_xml = APP / "src/main/res/xml/advanced_settings.xml"
 remove_span(adv_xml, "        <androidx.preference.Preference\n            android:key=\"@string/pref_key_secret_settings\"",
             "            app:isPreferenceVisible=\"false\" />\n", "高级设置隐藏入口 XML")
 layout = APP / "src/main/res/layout/preference_switch_learn_more.xml"
-remove_lines(layout, ["tools:text=\"@string/preference_mozilla_telemetry"], "LearnMore 预览文案")
+patch(layout, "            tools:text=\"@string/preference_mozilla_telemetry2\" />", "            />", "LearnMore 标题预览文案")
+patch(layout, "            tools:text=\"@string/preference_mozilla_telemetry_summary2\" />", "            />", "LearnMore 摘要预览文案")
 # 无引用字符串资源（各语言）整删；preference_mozilla_telemetry_summary 是通用“详细了解”链接文案，保留。
 dead_strings = ["preference_mozilla_telemetry2", "preference_mozilla_telemetry_summary2",
                 "preference_use_nimbus_preview", "pref_key_telemetry", "pref_key_daily_usage_ping",
