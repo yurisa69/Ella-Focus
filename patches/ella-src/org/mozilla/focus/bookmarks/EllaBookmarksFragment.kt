@@ -1423,45 +1423,76 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                             var favicon by remember(url) {
                                 mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
                             }
+                            val context = LocalContext.current
                             LaunchedEffect(url) {
-                                // 先官方组件取，取不到再直接取站点根目录 favicon 兜底
+                                // 自己直连取站点图标并落盘缓存，一键清除不清
                                 favicon =
-                                    runCatching {
-                                            requireComponents.icons
-                                                .loadIcon(IconRequest(url, isPrivate = false))
-                                                .await()
-                                                .takeIf { it.source != Icon.Source.GENERATOR }
-                                                ?.bitmap
-                                                ?.asImageBitmap()
-                                        }
-                                        .getOrNull()
-                                        ?: runCatching {
+                                    kotlinx.coroutines.withContext(
+                                        kotlinx.coroutines.Dispatchers.IO
+                                    ) {
+                                        runCatching {
                                                 val uri = URI(url)
-                                                val root =
-                                                    "${uri.scheme}://${uri.host}/favicon.ico"
-                                                requireComponents.icons
-                                                    .loadIcon(
-                                                        IconRequest(
-                                                            url,
-                                                            resources =
-                                                                listOf(
-                                                                    IconRequest.Resource(
-                                                                        root,
-                                                                        IconRequest.Resource.Type
-                                                                            .FAVICON,
-                                                                    )
-                                                                ),
-                                                            isPrivate = false,
-                                                        )
+                                                val host = uri.host ?: return@runCatching null
+                                                val dir =
+                                                    java.io.File(
+                                                        context.filesDir,
+                                                        "bookmark-icons",
                                                     )
-                                                    .await()
-                                                    .takeIf {
-                                                        it.source != Icon.Source.GENERATOR
+                                                dir.mkdirs()
+                                                val cache = java.io.File(dir, "$host.png")
+                                                if (cache.exists()) {
+                                                    android.graphics.BitmapFactory.decodeFile(
+                                                            cache.absolutePath
+                                                        )
+                                                        ?.asImageBitmap()
+                                                } else {
+                                                    val candidates =
+                                                        listOf(
+                                                            "${uri.scheme}://$host/favicon.ico",
+                                                            "${uri.scheme}://$host/apple-touch-icon.png",
+                                                            "https://www.google.com/s2/favicons?domain=$host&sz=64",
+                                                        )
+                                                    var bitmap: android.graphics.Bitmap? = null
+                                                    for (candidate in candidates) {
+                                                        bitmap =
+                                                            runCatching {
+                                                                    val conn =
+                                                                        java.net.URL(candidate)
+                                                                            .openConnection()
+                                                                                as
+                                                                                java.net.HttpURLConnection
+                                                                    conn.connectTimeout = 5000
+                                                                    conn.readTimeout = 5000
+                                                                    conn.instanceFollowRedirects =
+                                                                        true
+                                                                    conn.setRequestProperty(
+                                                                        "User-Agent",
+                                                                        "Mozilla/5.0",
+                                                                    )
+                                                                    conn.inputStream.use { input ->
+                                                                        android.graphics
+                                                                            .BitmapFactory
+                                                                            .decodeStream(input)
+                                                                    }
+                                                                }
+                                                                .getOrNull()
+                                                        if (bitmap != null) break
                                                     }
-                                                    ?.bitmap
-                                                    ?.asImageBitmap()
+                                                    bitmap?.let {
+                                                        java.io.FileOutputStream(cache).use { out ->
+                                                            it.compress(
+                                                                android.graphics.Bitmap
+                                                                    .CompressFormat.PNG,
+                                                                100,
+                                                                out,
+                                                            )
+                                                        }
+                                                        it.asImageBitmap()
+                                                    }
+                                                }
                                             }
                                             .getOrNull()
+                                    }
                             }
                             val bitmap = favicon
                             if (bitmap != null) {
