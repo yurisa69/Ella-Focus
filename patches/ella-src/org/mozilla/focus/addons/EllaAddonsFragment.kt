@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import mozilla.components.browser.state.action.WebExtensionAction
+import mozilla.components.browser.state.state.SessionState
 import mozilla.components.feature.addons.Addon
 import mozilla.components.feature.addons.ui.AddonsManagerAdapter
 import mozilla.components.feature.addons.ui.AddonsManagerAdapterDelegate
@@ -27,6 +28,7 @@ import org.mozilla.focus.R
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.ext.settings
 import org.mozilla.focus.settings.BaseComposeFragment
+import org.mozilla.focus.state.AppAction
 
 /** Ella 扩展管理页：推荐列表安装、已装详情启停/卸载/隐私开关/选项页。 */
 class EllaAddonsFragment : BaseComposeFragment() {
@@ -129,11 +131,17 @@ class EllaAddonsFragment : BaseComposeFragment() {
         }
         installed.optionsPageUrl?.let { url ->
             actions += getString(R.string.ella_addons_options) to {
-                parentFragmentManager
-                    .beginTransaction()
-                    .replace(R.id.container, EllaAddonSessionFragment.options(addon.id, url))
-                    .addToBackStack(null)
-                    .commit()
+                // 选项页在真标签页打开：薄页面没接 PromptFeature，
+                // uBlock Origin / 篡改猴的导入恢复文件选择点了没反应；
+                // 真标签页有文件选择、下载与权限提示全套。
+                val tabId =
+                    components.tabsUseCases.addTab(
+                        url = url,
+                        source = SessionState.Source.Internal.Menu,
+                        selectTab = true,
+                        private = true,
+                    )
+                components.appStore.dispatch(AppAction.OpenTab(tabId))
             }
         }
         actions += getString(R.string.ella_addons_uninstall) to {
