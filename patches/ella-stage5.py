@@ -8,16 +8,14 @@
 由 fetch-upstream.sh 复制进 Focus 源码树（与 addons 同方式）。
 
 内容：
-1) 搜索框左侧谷歌图标只在首页，样式照火狐正式版 SearchSelector：
-   正式版是 52x40dp 胶囊容器（CircleShape、无描边、elevation 0，
-   底色 surfaceContainerLowest 浅色 #FFFFFF/深色 #131215）里放
-   24dp 搜索引擎图标（clip 圆角 2dp）+ 4dp 间隔 + 6dp 下拉箭头；
-   谷歌图标本身是 google-b-m.xml 内嵌 96x96 PNG，自带 #F5F5F5
-   底，彩色 G 占 63x64px（约 65.6%，四边内缩约 16px/16.7%），
-   深色模式下该浅底不变。Ella 不要胶囊和箭头、只要白圆，按
-   Wier 要求直径保持 26dp：把同一张 PNG 满幅放进 26dp 并裁成
-   圆形（#F5F5F5 圆底 + G 实显约 17.1dp、内缩约 4.3dp），
-   不加描边、不另套白圆。首页编辑态用 EditToolbar 自带 40dp
+1) 搜索框左侧谷歌图标只在首页，只留彩色 G、无圆底：源图是
+   google-b-m.xml 内嵌 96x96 PNG，自带 #F5F5F5 底，彩色 G 本体
+   占 63x64px（x 16..78、y 16..79）。生成时按四色品牌色对
+   #F5F5F5 底反混合（unblend）抠底：边缘像素还原为品牌色 +
+   覆盖率 alpha，底色像素全透明，裁到 63x64 后按高 26dp、
+   宽 25.6dp（63/64*26，保持宽高比）放进 40dp 槽居中，胶囊
+   底色直接透出，深浅/深黑档同一张、无浅色光晕。首页编辑态用
+   EditToolbar 自带 40dp
    icon 槽、显示态用 DisplayToolbar 指示器链最左新增的 40dp 图标
    槽，点击聚焦弹键盘；浏览页不接线，图标槽保持 gone、指示器链
    收拢回上游样子。
@@ -54,34 +52,48 @@ def kt(rel: str) -> pathlib.Path:
 
 # ---------------------------------------------------------------------------
 # 0. 前提核对：阶段4 狐狸已是 26dp 且挂框内右侧——编辑态 edit end
-#    40dp 槽内边距 7dp，首页/浏览页显示态 page action 36dp 槽内边距
-#    5dp，两处都实显 26dp；狐狸不得再挂框外 browser action。
+#    与首页/浏览页显示态 page action 都是 40dp 槽内边距 7dp，
+#    实显 26dp、右缘距框右缘 7dp；首页显示态胶囊 goneEnd 8dp
+#    与编辑态一致；狐狸不得再挂框外 browser action。
 # ---------------------------------------------------------------------------
 _fox = (FOCUS / "app/src/main/res/drawable/ella_fox_toolbar.xml").read_text()
 assert _fox.count('android:width="26dp"') == 1 and _fox.count('android:height="26dp"') == 1, (
     "ella_fox_toolbar 不是 26dp，阶段4狐狸尺寸未生效"
 )
 _input_text = kt("input/InputToolbarIntegration.kt").read_text()
-assert "padding = Padding(7, 7, 7, 7)" in _input_text, "首页编辑态狐狸内边距不是 7dp"
-assert "padding = Padding(5, 5, 5, 5)" in _input_text, "首页显示态狐狸内边距不是 5dp"
+assert _input_text.count("padding = Padding(7, 7, 7, 7)") == 2, (
+    "首页狐狸编辑/显示两态内边距应同为 7dp"
+)
+assert "Padding(5, 5, 5, 5)" not in _input_text, "首页狐狸仍有 5dp 内边距"
 assert "toolbar.addPageAction(ellaAddonsPageAction)" in _input_text, "首页狐狸未挂 page action"
+assert _input_text.count("8.dpToPx(toolbar.resources.displayMetrics)") == 2, (
+    "首页显示态胶囊 DisplayMargins 应为 goneStart/goneEnd 同为 8dp"
+)
 _browser_text0 = kt("browser/integration/BrowserToolbarIntegration.kt").read_text()
-assert "padding = Padding(5, 5, 5, 5)" in _browser_text0, "浏览页狐狸内边距不是 5dp"
+assert "padding = Padding(7, 7, 7, 7)" in _browser_text0, "浏览页狐狸内边距不是 7dp"
+assert "Padding(5, 5, 5, 5)" not in _browser_text0, "浏览页狐狸仍有 5dp 内边距"
 assert "toolbar.addPageAction(ellaFoxAction)" in _browser_text0, "浏览页狐狸未挂 page action"
 assert "toolbar.removePageAction(ellaFoxAction)" in _browser_text0, "浏览页狐狸未同步移除"
 assert "addBrowserAction(ellaAddons" not in _input_text + _browser_text0, "狐狸仍挂 browser action"
-assert 'mozac:actionContainerItemSize="36dp"' in (
+assert 'mozac:actionContainerItemSize="40dp"' in (
     TOOLBAR / "src/main/res/layout/mozac_browser_toolbar_displaytoolbar.xml"
-).read_text(), "page action 槽宽不是 36dp"
-print("补丁OK 前提核对 狐狸 26dp/page action 36dp 槽内边距 5dp")
+).read_text(), "page action 槽宽不是 40dp"
+print("补丁OK 前提核对 狐狸 26dp/page action 40dp 槽内边距 7dp/胶囊 goneEnd 8dp")
 
 # ---------------------------------------------------------------------------
-# 1. 谷歌图标资源：从 google-b-m.xml 提取内嵌图，裁圆后生成 layer-list
+# 1. 谷歌图标资源：从 google-b-m.xml 提取内嵌图，反混合抠底裁 G 后生成 layer-list
 # ---------------------------------------------------------------------------
-def _mask_png_circle(png: bytes) -> bytes:
-    """把调色板 PNG 裁成内切圆（抗锯齿），输出 RGBA PNG。只用标准库，
-    CI 无 PIL 也能跑。原图自带 #F5F5F5 底与 G 的内缩比例原样保留，
-    只把正式版的圆角方块外形换成 Wier 要求的圆形，不加描边。"""
+def _extract_google_g(png: bytes) -> bytes:
+    """从 96x96 谷歌图标抠出彩色 G 本体（63x64 RGBA PNG）。只用
+    标准库，CI 无 PIL 也能跑。
+
+    源图 G 压在 #F5F5F5 底上、边缘是品牌色与底色的混合像素。
+    直接把底色置透明会留浅色光晕（深色胶囊上尤其明显），故按
+    反混合还原：每个非底像素找最近的品牌色线段（底色 -> 品牌
+    色），投影系数即覆盖率 alpha，再按 fg=(C-(1-alpha)*底色)/
+    alpha 还原前景色。纯边缘像素恰在某条线段上、还原为品牌色
+    本身；两色交界像素保留混合前景色。底色像素（含 G 中央的
+    底）全透明，胶囊底色透出。"""
     palette: list[tuple[int, int, int]] = []
     alphas: list[int] = []
     idat = b""
@@ -135,21 +147,59 @@ def _mask_png_circle(png: bytes) -> bytes:
         r, g, b = palette[idx]
         return r, g, b, alphas[idx] if idx < len(alphas) else 255
 
-    # 正式版底色锚点：顶部中央是图标自带 #F5F5F5 底，变了就停下重核。
-    assert pixel(48, 4) == (245, 245, 245, 255), f"谷歌图标底色已变：{pixel(48, 4)}"
+    # 底色与 G 本体范围锚点：变了就停下重核，不静默抠错。
+    background = (245, 245, 245)
+    assert pixel(48, 4) == (*background, 255), f"谷歌图标底色已变：{pixel(48, 4)}"
+    brands = [(234, 67, 53), (52, 168, 83), (66, 133, 244), (251, 188, 5)]
+    body = [
+        (x, y)
+        for y in range(96)
+        for x in range(96)
+        if pixel(x, y)[3] == 255
+        and max(abs(pixel(x, y)[i] - background[i]) for i in range(3)) > 10
+    ]
+    assert body, "谷歌 G 本体未找到"
+    bbox = (
+        min(x for x, _ in body),
+        min(y for _, y in body),
+        max(x for x, _ in body),
+        max(y for _, y in body),
+    )
+    assert bbox == (16, 16, 78, 79), f"谷歌 G 本体范围已变：{bbox}（期望 63x64）"
+    for brand in brands:
+        assert any(pixel(x, y)[:3] == brand for x, y in body), f"谷歌品牌色缺失：{brand}"
+
+    def unblend(x: int, y: int) -> tuple[int, int, int, int]:
+        r, g, b, a = pixel(x, y)
+        assert a == 255, f"谷歌 G 裁剪区出现非不透明像素：{(x, y, a)}"
+        if (r, g, b) == background:
+            return 0, 0, 0, 0
+        best_alpha = 0.0
+        best_error = None
+        for brand in brands:
+            direction = [brand[i] - background[i] for i in range(3)]
+            value = [c - background[i] for i, c in enumerate((r, g, b))]
+            alpha = sum(value[i] * direction[i] for i in range(3)) / sum(
+                d * d for d in direction
+            )
+            error = sum((value[i] - alpha * direction[i]) ** 2 for i in range(3))
+            if best_error is None or error < best_error:
+                best_error = error
+                best_alpha = alpha
+        alpha = min(1.0, max(0.0, best_alpha))
+        if alpha <= 0:
+            return 0, 0, 0, 0
+        foreground = tuple(
+            min(255, max(0, round((c - (1 - alpha) * background[i]) / alpha)))
+            for i, c in enumerate((r, g, b))
+        )
+        return *foreground, round(255 * alpha)
 
     out = bytearray()
-    for y in range(96):
+    for y in range(16, 80):
         out.append(0)  # filter None
-        for x in range(96):
-            # 4x4 超采样算圆覆盖率，边缘抗锯齿与正式版 clip 一致平滑。
-            covered = sum(
-                (x + (i + 0.5) / 4 - 48) ** 2 + (y + (j + 0.5) / 4 - 48) ** 2 <= 48**2
-                for i in range(4)
-                for j in range(4)
-            )
-            r, g, b, a = pixel(x, y)
-            out += bytes((r, g, b, round(a * covered / 16)))
+        for x in range(16, 79):
+            out += bytes(unblend(x, y))
 
     def chunk(kind: bytes, data: bytes) -> bytes:
         return (
@@ -161,7 +211,7 @@ def _mask_png_circle(png: bytes) -> bytes:
 
     return (
         b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", struct.pack(">IIBBBBB", 96, 96, 8, 6, 0, 0, 0))
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 63, 64, 8, 6, 0, 0, 0))
         + chunk(b"IDAT", zlib.compress(bytes(out), 9))
         + chunk(b"IEND", b"")
     )
@@ -176,22 +226,20 @@ _width, _height = struct.unpack(">II", _png[16:24])
 assert (_width, _height) == (96, 96), f"谷歌 G 尺寸 {_width}x{_height}（期望 96x96）"
 _g_dir = FOCUS / "app/src/main/res/drawable-nodpi"
 _g_dir.mkdir(parents=True, exist_ok=True)
-(_g_dir / "ella_google_g.png").write_bytes(_mask_png_circle(_png))
-print(f"补丁OK 提取谷歌图标 {_width}x{_height} 裁圆 -> drawable-nodpi/ella_google_g.png")
+(_g_dir / "ella_google_g.png").write_bytes(_extract_google_g(_png))
+print(f"补丁OK 提取谷歌图标 {_width}x{_height} 反混合抠底裁 63x64 G -> drawable-nodpi/ella_google_g.png")
 
-# 满幅 26dp：图标自带 #F5F5F5 底裁圆即白圆，G 内缩比例与正式版
-# 24dp 图标完全一致（等比放大到 26dp），无描边、深浅色同一张图
-# （正式版深色下图标浅底也不变）。item 显式宽高决定固有尺寸
-# 26dp，放进 40dp 图标槽 scaleType=center 实显 26dp。
+# G 本体高 26dp、宽 25.6dp（63/64*26=25.59375，取 25.6 保持
+# 宽高比不变形），无圆底无描边，胶囊底色透出。item 显式宽高
+# 决定固有尺寸，放进 40dp 图标槽 scaleType=center 实显该尺寸。
 (FOCUS / "app/src/main/res/drawable/ella_google_toolbar.xml").write_text(
     """<?xml version="1.0" encoding="utf-8"?>
-<!-- Ella 搜索框左侧谷歌图标：26dp 圆形，样式照火狐正式版
-     SearchSelector 的谷歌图标（自带 #F5F5F5 底、彩色 G 内缩
-     约 16.7%、无描边），由 ella-stage5.py 从包内 google-b-m.xml
-     内嵌 PNG 裁圆生成，深浅色同一张。 -->
+<!-- Ella 搜索框左侧谷歌图标：只留彩色 G（25.6x26dp），无圆底，
+     由 ella-stage5.py 从包内 google-b-m.xml 内嵌 PNG 反混合抠
+     #F5F5F5 底、裁 63x64 本体生成，深浅色同一张。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="26dp"
+        android:width="25.6dp"
         android:height="26dp"
         android:gravity="center">
         <bitmap
@@ -203,7 +251,7 @@ print(f"补丁OK 提取谷歌图标 {_width}x{_height} 裁圆 -> drawable-nodpi/
 </layer-list>
 """
 )
-print("补丁OK 生成 ella_google_toolbar 26dp 圆形谷歌图标（正式版样式无描边）")
+print("补丁OK 生成 ella_google_toolbar 25.6x26dp 谷歌 G（无圆底）")
 
 # 文案：谷歌图标与标签按钮的无障碍描述。
 patch(
@@ -425,8 +473,34 @@ assert "addBrowserAction(ellaFox" not in _browser_text, "浏览页狐狸仍挂 b
 assert "fragment.showTrackingProtectionPanel()" in _browser_text, "浏览页狐狸未接跟踪保护面板"
 for _shield in ["mozac_ic_shield", "TRACKING_PROTECTION", "addTrackingProtectionIndicator",
                 "setOnTrackingProtectionClickedListener", "observeTrackingProtectionCfr",
-                "toolbarShieldClicked"]:
+                "toolbarShieldClicked",
+                "observerSecurityIndicatorChanges", "securityIndicatorScope",
+                "Indicators"]:
     assert _shield not in _browser_text, f"浏览页盾牌残留：{_shield}"
+assert "addSecurityIndicator()" in _browser_text, "站点信息指示器未装配"
+assert "setOnSiteInfoClickedListener" in _browser_text, "站点信息点击未接线"
+assert "urlFormatter = { url -> ellaShortDomain(url) }" in _browser_text, (
+    "简短域名 formatter 未接线"
+)
+assert "urlFormatter" not in _input_toolbar.read_text(), (
+    "首页/编辑态不得挂简短域名 formatter（编辑须全网址）"
+)
+assert "addSecurityIndicator" not in _input_toolbar.read_text(), "首页不得显示站点信息图标"
+_selector_text = (TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml").read_text()
+for _icon in ["mozac_ic_lock_24", "mozac_ic_information_24", "mozac_ic_warning_24"]:
+    assert _icon in _selector_text, f"站点信息图标缺失：{_icon}"
+assert "mozac_ic_shield" not in _selector_text, "站点信息选择器仍有盾形"
+_display_text = (
+    TOOLBAR / "src/main/java/mozilla/components/browser/toolbar/display/DisplayToolbar.kt"
+).read_text()
+assert "views.trackingProtectionIndicator.visibility = View.GONE" in _display_text, (
+    "DisplayToolbar 盾牌未强制 GONE（加载态会漏）"
+)
+_google_layer = (FOCUS / "app/src/main/res/drawable/ella_google_toolbar.xml").read_text()
+assert 'android:width="25.6dp"' in _google_layer, "谷歌 G layer 宽不是 25.6dp"
+assert 'android:height="26dp"' in _google_layer, "谷歌 G layer 高不是 26dp"
+_google_png = (FOCUS / "app/src/main/res/drawable-nodpi/ella_google_g.png").read_bytes()
+assert struct.unpack(">II", _google_png[16:24]) == (63, 64), "谷歌 G PNG 不是 63x64"
 assert "OpenSettings(page = Screen.Settings.Page.Addons)" in _input_toolbar.read_text(), (
     "首页狐狸未接扩展管理页"
 )
@@ -436,6 +510,10 @@ _layout_text = (
 assert _layout_text.count("mozac_browser_toolbar_ella_google_indicator") == 2, (
     "谷歌图标槽 id 出现次数异常（定义 + empty 约束应为 2）"
 )
+_site_info_block = _layout_text.split("mozac_browser_toolbar_site_info_indicator", 1)[1].split(
+    "/>", 1
+)[0]
+assert 'android:visibility="gone"' in _site_info_block, "site_info 布局默认不是 gone"
 assert 'android:radius="20dp"' in (
     FOCUS / "app/src/main/res/drawable/toolbar_url_background.xml"
 ).read_text(), "搜索框圆角未改到 20dp"

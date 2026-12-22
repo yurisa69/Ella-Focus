@@ -5,6 +5,8 @@ import pathlib
 ROOT = pathlib.Path.cwd()
 FOCUS = ROOT / "mobile/android/focus-android"
 TOOLBAR = ROOT / "mobile/android/android-components/components/browser/toolbar"
+CONCEPT_TOOLBAR = ROOT / "mobile/android/android-components/components/concept/toolbar"
+FEATURE_TOOLBAR = ROOT / "mobile/android/android-components/components/feature/toolbar"
 
 
 def patch(path: pathlib.Path, old: str, new: str, label: str) -> None:
@@ -943,11 +945,13 @@ print("补丁OK 生成 ella_fox_toolbar 26dp 透明狐狸图标")
 # 4.2b 显示态狐狸挂官方 page action：page_actions 容器右缘贴地址框
 #     背景右缘、origin 右缘接容器左缘，按钮在框内右侧（browser action
 #     容器在框外，上一版狐狸被挤到框外即因此）。上游槽位 48dp，
-#     收窄到 36dp 后内边距 5dp、36-10=26，FIT_CENTER 不缩放实显
-#     26dp，图标右缘距框右缘 5dp。容器高 48dp 不动，槽位在其中
-#     垂直居中，与 40dp 框高同心。只改 page_actions 这一处槽宽，
-#     navigation/browser actions 的 48dp 不动；扩展 page action 目前
-#     未接线，将来接线时同用 36dp 槽。
+#     收窄到 40dp 后内边距 7dp、40-14=26，FIT_CENTER 不缩放实显
+#     26dp，图标右缘距框右缘 7dp，与编辑态 edit end 槽（40dp、
+#     内边距 7dp）完全一致，所有页面两态狐狸边距统一。容器高
+#     48dp 不动，槽位在其中垂直居中，与 40dp 框高同心。只改
+#     page_actions 这一处槽宽，navigation/browser actions 的
+#     48dp 不动；扩展 page action 目前未接线，将来接线时同用
+#     40dp 槽。
 patch(
     TOOLBAR / "src/main/res/layout/mozac_browser_toolbar_displaytoolbar.xml",
     """        android:id="@+id/mozac_browser_toolbar_page_actions"
@@ -966,15 +970,18 @@ patch(
         android:scaleType="center"
         app:layout_constraintEnd_toEndOf="@+id/mozac_browser_toolbar_background"
         app:layout_constraintTop_toTopOf="parent"
-        mozac:actionContainerItemSize="36dp"
-        tools:layout_width="36dp" />""",
-    "DisplayToolbar page action 槽宽 36dp",
+        mozac:actionContainerItemSize="40dp"
+        tools:layout_width="40dp" />""",
+    "DisplayToolbar page action 槽宽 40dp",
 )
 
-# 4.3 InputToolbarIntegration（首页）：编辑态挂 edit end（40dp 槽、
-#     内边距 7dp，40-14=26 实显 26dp），显示态同步挂 page action
-#     （36dp 槽、内边距 5dp，36-10=26 实显 26dp），两态都在搜索框
-#     内右侧。两处槽宽不同、内边距不同，故两个 action 对象，不共用。
+# 4.3 InputToolbarIntegration（首页）：编辑态挂 edit end、显示态挂
+#     page action，两处都是 40dp 槽、内边距 7dp，40-14=26 实显
+#     26dp、右缘距框右缘 7dp，两态都在搜索框内右侧且边距一致。
+#     两处容器不同，故两个 action 对象，不共用。另把显示态胶囊
+#     goneEnd 边距 0 改 8dp：首页无 browser actions 时胶囊右缘
+#     距屏右缘 8dp，与编辑态胶囊 layout_marginEnd 8dp 一致，
+#     狐狸绝对位置两态不跳。
 #     图标用上面生成的 26dp 透明狐狸，不加 tint。
 _input_toolbar = kt("input/InputToolbarIntegration.kt")
 patch(
@@ -1005,7 +1012,7 @@ patch(
 
         // Ella：搜索框内右侧紫色狐狸按钮，点击打开扩展管理页。编辑态
         // 挂 edit end（40dp 槽内边距 7dp），显示态挂 page action
-        // （36dp 槽内边距 5dp），两态都实显 26dp。
+        // （同为 40dp 槽内边距 7dp），两态都实显 26dp、右边距一致。
         val ellaAddonsEditAction =
             BrowserToolbar.Button(
                 imageDrawable =
@@ -1024,7 +1031,7 @@ patch(
                     AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_fox_toolbar)!!,
                 contentDescription = fragment.resources.getString(R.string.ella_addons_title),
                 weight = { 0 },
-                padding = Padding(5, 5, 5, 5),
+                padding = Padding(7, 7, 7, 7),
             ) {
                 fragment.components?.appStore?.dispatch(
                     AppAction.OpenSettings(page = Screen.Settings.Page.Addons)
@@ -1036,9 +1043,21 @@ patch(
     "InputToolbarIntegration 狐狸扩展按钮",
 )
 
+patch(
+    _input_toolbar,
+    "        toolbar.display.setUrlBackgroundMargins(DisplayMargins(8.dpToPx(toolbar.resources.displayMetrics), 0))",
+    "        toolbar.display.setUrlBackgroundMargins(\n"
+    "            DisplayMargins(\n"
+    "                8.dpToPx(toolbar.resources.displayMetrics),\n"
+    "                8.dpToPx(toolbar.resources.displayMetrics),\n"
+    "            )\n"
+    "        )",
+    "InputToolbarIntegration DisplayMargins goneEnd 8dp",
+)
+
 # 4.4 BrowserToolbarIntegration（浏览页/display 态）：挂官方 page
-#     action 回地址框内右侧（36dp 槽、内边距 5dp，36-10=26 实显
-#     26dp，与首页显示态一致），标签计数与菜单仍是框外 browser
+#     action 回地址框内右侧（40dp 槽、内边距 7dp，40-14=26 实显
+#     26dp，与首页两态及编辑态边距一致），标签计数与菜单仍是框外 browser
 #     action 不动。仅非自定义标签页随 setBrowserActionButtons 装配，
 #     stop 时同步 removePageAction 移除。浏览页狐狸点击打开自带增强
 #     型跟踪保护面板（原盾牌点击的面板，见 4.5 删盾牌）；首页狐狸
@@ -1063,7 +1082,7 @@ patch(
             contentDescription =
                 toolbar.context.getString(R.string.enhanced_tracking_protection),
             weight = { 0 },
-            padding = Padding(5, 5, 5, 5),
+            padding = Padding(7, 7, 7, 7),
         ) {
             fragment.showTrackingProtectionPanel()
         }
@@ -1105,12 +1124,23 @@ patch(
     "BrowserToolbarIntegration 自定义标签装配狐狸按钮",
 )
 
-# 4.5 浏览页删盾牌：跟踪保护指示器（盾牌图标）样式与接线删干净，
-#     面板改由框内紫色狐狸点击打开（4.4）。删：盾牌指示器装配、
-#     盾牌图标资源、盾牌点击监听、盾牌 CFR 提示及其 scope/启停、
-#     盾牌点击遥测与随之无用的 import。保留：不安全站点的 site info
-#     图标（SECURITY 指示器）及其点击开面板、安全站点地址框左侧无
-#     图标。跟踪保护功能本身与面板不动。
+# 4.5 浏览页删盾牌 + 左侧站点信息图标 + 简短域名：
+#     跟踪保护指示器（盾牌）整链删干净含加载态，跟踪保护面板改
+#     由框内紫色狐狸点击打开（4.4）。删：盾牌装配/图标/点击
+#     监听/CFR 及其 scope/启停/遥测、SECURITY 观察者
+#     （observerSecurityIndicatorChanges）及其 scope/启停、随之
+#     无用的 import。加载态漏口：ToolbarPresenter 加载时写
+#     trackingProtection 状态，TrackingProtectionIconView.
+#     updateIcon 会自行 isVisible=true 无视 indicators，故
+#     DisplayToolbar.setTrackingProtectionState 写完强制 GONE。
+#     地址框左侧改 Brave 式站点信息图标（复用 SECURITY 槽，
+#     不用盾形）：安全=锁、加载/未知/非 http(s)=信息图标、
+#     确认不安全=警告三角，点击打开站点信息面板。新增
+#     SiteInfo.UNKNOWN 态承接加载中/安全信息未知，presenter
+#     只在加载完成且确认不安全时才报 INSECURE，不误报。
+#     site_info 布局默认 gone 免首帧闪、首页不显示。地址框
+#     显示态只显示简短域名（去 scheme/www./路径，见 4.6），
+#     编辑态仍是全网址。跟踪保护功能与面板不动。
 patch(
     _browser_toolbar,
     "import org.mozilla.focus.GleanMetrics.TrackingProtection\n",
@@ -1131,6 +1161,41 @@ patch(
 )
 patch(
     _browser_toolbar,
+    "import android.graphics.Color\n",
+    "import android.graphics.Color\nimport android.net.Uri\n",
+    "BrowserToolbarIntegration Uri import",
+)
+patch(
+    _browser_toolbar,
+    "import mozilla.components.browser.toolbar.display.DisplayToolbar.Indicators\n",
+    "",
+    "删 SECURITY 观察者后无用的 Indicators import",
+)
+patch(
+    _browser_toolbar,
+    "import kotlinx.coroutines.flow.distinctUntilChangedBy\n",
+    "",
+    "删 SECURITY 观察者后无用的 distinctUntilChangedBy import",
+)
+patch(
+    _browser_toolbar,
+    "    @VisibleForTesting internal var securityIndicatorScope: CoroutineScope? = null\n\n",
+    "",
+    "删 SECURITY 观察者 scope",
+)
+patch(
+    _browser_toolbar,
+    "                    siteInfoIconInsecure = Color.TRANSPARENT,\n",
+    "                    // Ella: site-info icons keep their vector fill color\n"
+    "                    // (mozac_ui_icons_fill = primaryText); TRANSPARENT\n"
+    "                    // clears the tint instead of painting over it.\n"
+    "                    siteInfoIconSecure = Color.TRANSPARENT,\n"
+    "                    siteInfoIconInsecure = Color.TRANSPARENT,\n"
+    "                    siteInfoIconLocalPdf = Color.TRANSPARENT,\n",
+    "站点信息图标不染色",
+)
+patch(
+    _browser_toolbar,
     "    @VisibleForTesting internal var trackingProtectionCfrScope: CoroutineScope? = null\n\n",
     "",
     "删盾牌 CFR scope",
@@ -1146,15 +1211,24 @@ patch(
                 fragment.showTrackingProtectionPanel()
             }
 """,
-    """            // Ella: no shield indicator; the fox page action opens the
-            // tracking protection panel. Only the insecure-site icon remains.
-            indicators = emptyList()
+    """            // Ella: no shield indicator in any state (including
+            // loading). The left slot is a Brave-style site-info icon
+            // (lock / information / warning triangle, never a shield)
+            // opening the site-info panel; the fox page action opens
+            // the same panel for tracking protection.
+            addSecurityIndicator()
+            displayIndicatorSeparator = false
 
             setOnSiteInfoClickedListener {
                 fragment.showTrackingProtectionPanel()
             }
+
+            // Ella: display mode shows the short domain only (no
+            // scheme, www. or path); editing still shows the full URL
+            // (UrlInputFragment is fed the tab URL directly).
+            urlFormatter = { url -> ellaShortDomain(url) }
 """,
-    "删盾牌指示器装配",
+    "删盾牌装配改站点信息图标",
 )
 patch(
     _browser_toolbar,
@@ -1190,6 +1264,21 @@ patch(
 """,
     "",
     "删盾牌点击监听",
+)
+patch(
+    _browser_toolbar,
+    """        navigationButtonsIntegration?.start()
+        observerSecurityIndicatorChanges()
+""",
+    """        navigationButtonsIntegration?.start()
+""",
+    "删 SECURITY 观察者启动",
+)
+patch(
+    _browser_toolbar,
+    "        stopObserverSecurityIndicatorChanges()\n",
+    "",
+    "删 SECURITY 观察者停止调用",
 )
 patch(
     _browser_toolbar,
@@ -1290,7 +1379,15 @@ patch(
 )
 patch(
     _browser_toolbar,
-    """                        val secure = it.content.securityInfo.isSecure
+    """    @VisibleForTesting
+    internal fun observerSecurityIndicatorChanges() {
+        securityIndicatorScope =
+            store.flowScoped(dispatcher = coroutineDispatcher) { flow ->
+                flow
+                    .mapNotNull { state -> state.findCustomTabOrSelectedTab(customTabId) }
+                    .distinctUntilChangedBy { tab -> tab.content.securityInfo }
+                    .collect {
+                        val secure = it.content.securityInfo.isSecure
                         val url = it.content.url.trim()
                         when {
                             secure && Indicators.SECURITY in toolbar.display.indicators -> {
@@ -1305,28 +1402,246 @@ patch(
                                 addSecurityIndicator()
                             }
                         }
+                    }
+            }
+    }
+
 """,
-    """                        val secure = it.content.securityInfo.isSecure
-                        val url = it.content.url.trim()
-                        if (secure || url.startsWith("about:")) {
-                            toolbar.display.indicators = emptyList()
-                        } else {
-                            addSecurityIndicator()
-                        }
-""",
-    "安全站点不显示盾牌指示器",
+    "",
+    "删 SECURITY 观察者函数",
 )
 patch(
     _browser_toolbar,
-    """
+    """    @VisibleForTesting
+    internal fun stopObserverSecurityIndicatorChanges() {
+        securityIndicatorScope?.cancel()
+    }
+
+    @VisibleForTesting
+    internal fun addSecurityIndicator() {
+        toolbar.display.indicators = listOf(Indicators.SECURITY)
+    }
+
     @VisibleForTesting
     internal fun addTrackingProtectionIndicator() {
         toolbar.display.indicators = listOf(Indicators.TRACKING_PROTECTION)
     }
 """,
     "",
-    "删 addTrackingProtectionIndicator",
+    "删 SECURITY/盾牌指示器函数",
 )
+
+# 加载态漏口 (a)：presenter 写 trackingProtection 状态时
+# TrackingProtectionIconView 会自行置 visible，写完强制 GONE。
+patch(
+    TOOLBAR / "src/main/java/mozilla/components/browser/toolbar/display/DisplayToolbar.kt",
+    """    internal fun setTrackingProtectionState(state: Toolbar.SiteTrackingProtection) {
+        views.trackingProtectionIndicator.siteTrackingProtection = state
+        updateSeparatorVisibility()
+    }""",
+    """    internal fun setTrackingProtectionState(state: Toolbar.SiteTrackingProtection) {
+        views.trackingProtectionIndicator.siteTrackingProtection = state
+        // Ella: no shield indicator in any state, including loading.
+        // TrackingProtectionIconView.updateIcon sets itself visible when
+        // the state is written, ignoring indicators, so force it gone.
+        views.trackingProtectionIndicator.visibility = View.GONE
+        updateSeparatorVisibility()
+    }""",
+    "DisplayToolbar 盾牌状态强制 GONE",
+)
+
+# 加载态漏口 (b)：site_info 布局默认 visible 改 gone，免首帧闪锁。
+patch(
+    TOOLBAR / "src/main/res/layout/mozac_browser_toolbar_displaytoolbar.xml",
+    """    <mozilla.components.browser.toolbar.display.SiteInfoIconView
+        android:id="@+id/mozac_browser_toolbar_site_info_indicator"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:contentDescription="@string/mozac_browser_toolbar_content_description_site_info"
+        android:scaleType="center"
+        app:layout_constraintStart_toEndOf="@+id/mozac_browser_toolbar_separator\"""",
+    """    <mozilla.components.browser.toolbar.display.SiteInfoIconView
+        android:id="@+id/mozac_browser_toolbar_site_info_indicator"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginTop="8dp"
+        android:contentDescription="@string/mozac_browser_toolbar_content_description_site_info"
+        android:scaleType="center"
+        android:visibility="gone"
+        app:layout_constraintStart_toEndOf="@+id/mozac_browser_toolbar_separator\"""",
+    "site_info 布局默认 gone",
+)
+# 4.6 站点信息 UNKNOWN 态 + 非盾形选择器 + 简短域名函数。
+#     UNKNOWN 承接加载中/安全信息未知/非 http(s)，显示信息图标，
+#     不误报不安全；确认不安全（加载完成 + Insecure）才警告三角。
+patch(
+    _browser_toolbar,
+    """    // Use the same background for display/edit modes.
+    private fun setUrlBackground() {""",
+    """    // Ella: short domain for display mode, e.g.
+    // https://www.example.com/a?b -> example.com (other subdomains
+    // and non-default ports are kept; non-http(s) URLs pass through).
+    private fun ellaShortDomain(url: CharSequence): CharSequence {
+        val uri = Uri.parse(url.toString())
+        if (uri.scheme != "http" && uri.scheme != "https") {
+            return url
+        }
+        val host = uri.host?.removePrefix("www.") ?: return url
+        return if (uri.port != -1) "$host:${uri.port}" else host
+    }
+
+    // Use the same background for display/edit modes.
+    private fun setUrlBackground() {""",
+    "ellaShortDomain 简短域名",
+)
+patch(
+    CONCEPT_TOOLBAR / "src/main/java/mozilla/components/concept/toolbar/Toolbar.kt",
+    """    enum class SiteInfo {
+        INSECURE,
+        SECURE,
+        LOCAL_PDF,
+    }""",
+    """    enum class SiteInfo {
+        INSECURE,
+        SECURE,
+        LOCAL_PDF,
+
+        // Ella: security not known yet (e.g. still loading); shown as a
+        // neutral information icon, never as insecure.
+        UNKNOWN,
+    }""",
+    "SiteInfo.UNKNOWN",
+)
+_display_toolbar_kt = (
+    TOOLBAR / "src/main/java/mozilla/components/browser/toolbar/display/DisplayToolbar.kt"
+)
+patch(
+    _display_toolbar_kt,
+    "    internal var siteInfo: Toolbar.SiteInfo = Toolbar.SiteInfo.INSECURE",
+    "    internal var siteInfo: Toolbar.SiteInfo = Toolbar.SiteInfo.UNKNOWN",
+    "DisplayToolbar siteInfo 默认 UNKNOWN",
+)
+patch(
+    _display_toolbar_kt,
+    """                Toolbar.SiteInfo.INSECURE -> colors.siteInfoIconInsecure
+                Toolbar.SiteInfo.SECURE -> colors.siteInfoIconSecure
+                Toolbar.SiteInfo.LOCAL_PDF -> colors.siteInfoIconLocalPdf""",
+    """                Toolbar.SiteInfo.INSECURE -> colors.siteInfoIconInsecure
+                Toolbar.SiteInfo.SECURE -> colors.siteInfoIconSecure
+                Toolbar.SiteInfo.LOCAL_PDF -> colors.siteInfoIconLocalPdf
+                Toolbar.SiteInfo.UNKNOWN -> colors.siteInfoIconInsecure""",
+    "DisplayToolbar UNKNOWN 图标色",
+)
+_site_info_view = (
+    TOOLBAR / "src/main/java/mozilla/components/browser/toolbar/display/SiteInfoIconView.kt"
+)
+patch(
+    _site_info_view,
+    "    var siteInfo: SiteInfo? = SiteInfo.INSECURE",
+    "    var siteInfo: SiteInfo? = SiteInfo.UNKNOWN",
+    "SiteInfoIconView 默认 UNKNOWN",
+)
+patch(
+    _site_info_view,
+    """            SiteInfo.INSECURE,
+            null -> super.onCreateDrawableState(extraSpace)
+            SiteInfo.SECURE -> {""",
+    """            SiteInfo.INSECURE,
+            null -> super.onCreateDrawableState(extraSpace)
+            SiteInfo.UNKNOWN -> {
+                val drawableState = super.onCreateDrawableState(extraSpace + 1)
+                View.mergeDrawableStates(drawableState, intArrayOf(R.attr.state_site_unknown))
+                drawableState
+            }
+            SiteInfo.SECURE -> {""",
+    "SiteInfoIconView UNKNOWN 状态",
+)
+patch(
+    TOOLBAR / "src/main/res/values/attrs_browser_toolbar.xml",
+    """  <declare-styleable name="BrowserToolbarSiteSecurityState">
+    <attr name="state_site_secure" format="boolean"/>
+  </declare-styleable>""",
+    """  <declare-styleable name="BrowserToolbarSiteSecurityState">
+    <attr name="state_site_secure" format="boolean"/>
+    <attr name="state_site_unknown" format="boolean"/>
+  </declare-styleable>""",
+    "state_site_unknown attr",
+)
+# 选择器换非盾形：安全=锁、未知=信息、本地 PDF=页面、默认（确认
+# 不安全）=警告三角。上游 secure/insecure 都是盾形，必须整表换。
+_site_info_selector = TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml"
+assert "mozac_ic_shield" in _site_info_selector.read_text(), (
+    "mozac_ic_site_info 上游形态已变，需重新核对"
+)
+_site_info_selector.write_text(
+    """<?xml version="1.0" encoding="utf-8"?>
+<!-- Ella site-info icons (Brave-style, never a shield): secure = lock,
+     unknown/loading = information, local PDF = page, insecure =
+     warning triangle. Written by ella-stage4.py. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:ac="http://schemas.android.com/apk/res-auto">
+    <item
+        android:drawable="@drawable/mozac_ic_lock_24"
+        ac:state_site_secure="true" />
+    <item
+        android:drawable="@drawable/mozac_ic_information_24"
+        ac:state_site_unknown="true" />
+    <item
+        android:drawable="@drawable/mozac_ic_page_portrait_24"
+        ac:state_local_pdf="true" />
+    <item
+        android:drawable="@drawable/mozac_ic_warning_24" />
+</selector>
+"""
+)
+print("补丁OK 站点信息选择器 锁/信息/警告三角（非盾形）")
+# presenter：加载中/未知/非 http(s) 报 UNKNOWN（信息图标），加载
+# 完成且确认不安全才 INSECURE（警告三角），安全报 SECURE（锁）。
+_presenter = FEATURE_TOOLBAR / "src/main/java/mozilla/components/feature/toolbar/ToolbarPresenter.kt"
+patch(
+    _presenter,
+    "import mozilla.components.browser.state.selector.findCustomTabOrSelectedTab",
+    "import mozilla.components.browser.state.selector.findCustomTabOrSelectedTab\n"
+    "import mozilla.components.browser.state.state.SecurityInfo",
+    "ToolbarPresenter SecurityInfo import",
+)
+patch(
+    _presenter,
+    """            toolbar.siteInfo =
+                if (tab.content.url.isContentUrl()) {
+                    Toolbar.SiteInfo.LOCAL_PDF
+                } else if (tab.content.securityInfo.isSecure) {
+                    Toolbar.SiteInfo.SECURE
+                } else {
+                    Toolbar.SiteInfo.INSECURE
+                }""",
+    """            // Ella: while loading or before security details are known,
+            // report UNKNOWN (neutral information icon) instead of
+            // INSECURE, so a secure site never flashes a warning.
+            toolbar.siteInfo =
+                if (tab.content.url.isContentUrl()) {
+                    Toolbar.SiteInfo.LOCAL_PDF
+                } else if (tab.content.securityInfo.isSecure) {
+                    Toolbar.SiteInfo.SECURE
+                } else if (
+                    tab.content.loading ||
+                        tab.content.securityInfo is SecurityInfo.Unknown ||
+                        !(tab.content.url.startsWith("http://") ||
+                            tab.content.url.startsWith("https://"))
+                ) {
+                    Toolbar.SiteInfo.UNKNOWN
+                } else {
+                    Toolbar.SiteInfo.INSECURE
+                }""",
+    "ToolbarPresenter 加载不误报不安全",
+)
+patch(
+    _presenter,
+    "        toolbar.siteInfo = Toolbar.SiteInfo.INSECURE",
+    "        toolbar.siteInfo = Toolbar.SiteInfo.UNKNOWN",
+    "ToolbarPresenter clear UNKNOWN",
+)
+
 _browser_shield_text = _browser_toolbar.read_text()
 for _token in [
     "mozac_ic_shield",
@@ -1339,12 +1654,39 @@ for _token in [
     "trackingProtectionTrackersBlocked",
     "trackingProtectionNothingBlocked",
     "trackingProtectionException",
-    "displayIndicatorSeparator",
     "cfr_for_toolbar_shield",
+    "observerSecurityIndicatorChanges",
+    "securityIndicatorScope",
+    "stopObserverSecurityIndicatorChanges",
+    "Indicators",
 ]:
     assert _token not in _browser_shield_text, f"盾牌残留：{_token}"
 assert "fragment.showTrackingProtectionPanel()" in _browser_shield_text, "狐狸未接跟踪保护面板"
-print("补丁OK 浏览页盾牌删除断言通过")
+assert "addSecurityIndicator()" in _browser_shield_text, "站点信息指示器未装配"
+assert "setOnSiteInfoClickedListener" in _browser_shield_text, "站点信息点击未接线"
+assert "urlFormatter = { url -> ellaShortDomain(url) }" in _browser_shield_text, (
+    "简短域名 formatter 未接线"
+)
+assert 'removePrefix("www.")' in _browser_shield_text, "简短域名未去 www."
+_selector_text = (TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml").read_text()
+for _icon in ["mozac_ic_lock_24", "mozac_ic_information_24", "mozac_ic_warning_24"]:
+    assert _icon in _selector_text, f"站点信息图标缺失：{_icon}"
+assert "mozac_ic_shield" not in _selector_text, "站点信息选择器仍有盾形"
+assert "SiteInfo.UNKNOWN" in _presenter.read_text(), "presenter UNKNOWN 未接线"
+_display_shield_text = (
+    TOOLBAR / "src/main/java/mozilla/components/browser/toolbar/display/DisplayToolbar.kt"
+).read_text()
+assert (
+    "views.trackingProtectionIndicator.visibility = View.GONE" in _display_shield_text
+), "DisplayToolbar 盾牌未强制 GONE（加载态会漏）"
+_layout_shield_text = (
+    TOOLBAR / "src/main/res/layout/mozac_browser_toolbar_displaytoolbar.xml"
+).read_text()
+_site_info_block = _layout_shield_text.split(
+    "mozac_browser_toolbar_site_info_indicator", 1
+)[1].split("/>", 1)[0]
+assert 'android:visibility="gone"' in _site_info_block, "site_info 布局默认不是 gone"
+print("补丁OK 浏览页盾牌删除/站点信息/简短域名断言通过（含加载态）")
 
 # ---------------------------------------------------------------------------
 # 收尾断言：main 源码与 legacy_metrics 内搜索建议零残留

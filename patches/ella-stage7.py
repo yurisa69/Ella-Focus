@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Ella 阶段7补丁：深黑主题档（正式版 Firefox 的 OLED / Darkest 档）。
+"""Ella 阶段7补丁：深黑主题档（机制照正式版 Firefox 的 OLED / Darkest 档，
+配色改 Brave 深灰，不再纯黑）。
 
 在上游稀疏取片根目录运行，前提是阶段3、4、5、6补丁已先行应用。
 逐处断言锚点唯一，锚点对不上直接失败，避免上游升版后静默打错。
@@ -16,27 +17,27 @@ acornOledColorScheme / oledColorPalette 实现。本补丁照此移植到 Focus�
    与其余三档同组互斥、持久化。深色与深黑同为 MODE_NIGHT_YES，
    两档互切时夜模式不变，必须显式 recreate 才生效（照 Fenix
    CustomizationFragment.setNewTheme 的 isOledThemeApplied 判断）。
-2) 配色参数全部取正式版 162.0.2 的 OLED 定义，不自创：
-   - fenix/app/src/main/res/values/colors.xml 的 fx_mobile_oled_*，
-   - android-components AcornColors.kt 的 acornOledColorScheme() /
-     oledColorPalette（Compose 层直接调用，不抄数值），
-   - Nova 原色在 ui-colors 的 nova_colors.xml / NovaColors.kt。
-   核心值：背景/表面/容器纯黑 novaBlack #000000，文字 novaGray20
-   #D6D5DA，次要文字 novaGray40 #949297，浮起容器 novaGray90
-   #121114 / novaGray80 #171519，描边 novaGray50 #67666A /
-   novaGray65 #312F33，主容器 novaViolet70 #3E2976。
+2) 档位机制照正式版，配色整套改 Brave 深灰阶梯，不再纯黑：
+   底 #1B1B1F、低容器 #24242A、卡 #2A2A30、最高 #34343B、
+   选中 #3A3A42、弱描边 #3D3D45。XML 层 ella_oled_* 直接写 hex；
+   Compose 层以 acornOledColorScheme().copy(...) 覆盖同一阶梯，
+   菜单 oledColorPalette.copy(...) 覆盖选中/弱描边/低容器。
+   文字与强调容器仍取正式版 OLED 定义：文字 novaGray20 #D6D5DA，
+   次要文字 novaGray40 #949297，强描边 novaGray50 #67666A，
+   主容器 novaViolet70 #3E2976。搜索框保留现色 #121114，单独
+   ella_oled_url_background 与容器阶梯解耦，阶梯再变不带动它。
    与正式版的两处有意差异（保留 Focus 现深色档的品牌色，避免深黑档
    与深色档像两个软件）：XML 层强调色仍用 Focus 的 accentBright
    （photonPink40 #FF4AA2，开关/单选/链接），colorPrimary 在 Focus
-   里被当表面色用（工具栏/设置栏背景），深黑档取纯黑而非正式版的
-   novaViolet20；Compose 层 Material 色板则原样用 acornOledColorScheme。
+   里被当表面色用（工具栏/设置栏背景），深黑档取底色 #1B1B1F
+   而非正式版的 novaViolet20。
 3) Focus 大量布局直引 @color、Compose 写死 Photon 色，单靠样式覆盖
    盖不住。主要表面（首页/浏览渐变底、工具栏、地址框、设置页、菜单、
    对话框、底部表、标签列表、Snackbar、证书卡）改走主题 attr：
    AppTheme 里 attr 值与原 @color 一一对应，浅色/深色/跟随系统三档
    像素不变；AppTheme.Oled 覆盖同一批 attr 为深黑参数。
 4) 启动：MainActivity 在 installSplashScreen 前按偏好换
-   Theme.App.Starting.Oled（启动屏纯黑、postSplash 为 AppTheme.Oled），
+   Theme.App.Starting.Oled（启动屏深灰底、postSplash 为 AppTheme.Oled），
    EdgeToEdgeActivity 在 super.onCreate 前 setTheme(AppTheme.Oled)，
    覆盖 MainActivity 与 CustomTabActivity。网页内容偏好色方案仍报
    Dark（getPreferredColorScheme 把深黑归入 Dark，与正式版一致）。
@@ -299,37 +300,40 @@ patch(
 )
 
 # ---------------------------------------------------------------------------
-# 6. 深黑配色资源：数值逐项对应正式版 fx_mobile_oled_*（values/colors.xml，
-#    只列与深色档不同的项，未列的继承深色档）。引用 ui-colors 的 Nova
-#    原色，不抄 hex；注释里写明 hex 便于核对。
+# 6. 深黑配色资源：Brave 深灰阶梯直接写 hex（底 #1B1B1F、低容器
+#    #24242A、卡 #2A2A30、最高 #34343B、选中 #3A3A42、弱描边
+#    #3D3D45），不再纯黑；文字/强描边/强调容器仍引用 Nova 原色。
+#    搜索框单独 ella_oled_url_background #121114 保留现色，与阶梯解耦。
 # ---------------------------------------------------------------------------
 patch(
     RES / "values/colors.xml",
     "</resources>",
-    """    <!-- Ella 深黑（OLED）配色：逐项对应正式版 Firefox 的 fx_mobile_oled_*
-         （fenix values/colors.xml），Nova 原色见 ui-colors nova_colors.xml。
+    """    <!-- Ella 深黑配色：Brave 深灰阶梯（底 #1B1B1F、低容器 #24242A、
+         卡 #2A2A30、最高 #34343B、选中 #3A3A42、弱描边 #3D3D45），
+         不再纯黑；文字/强调容器仍为正式版 OLED 的 Nova 原色。
          只定义在 values（不分夜），由 AppTheme.Oled 引用。 -->
-    <color name="ella_oled_background">@color/novaBlack</color> <!-- #000000 纯黑 -->
-    <color name="ella_oled_surface">@color/novaBlack</color> <!-- #000000 纯黑 -->
-    <color name="ella_oled_surface_container">@color/novaBlack</color> <!-- #000000 纯黑 -->
-    <color name="ella_oled_surface_container_low">@color/novaGray90</color> <!-- #121114 -->
-    <color name="ella_oled_surface_container_high">@color/novaGray90</color> <!-- #121114 -->
-    <color name="ella_oled_surface_container_highest">@color/novaGray80</color> <!-- #171519 -->
-    <color name="ella_oled_surface_bright">@color/novaGray80</color> <!-- #171519 -->
-    <color name="ella_oled_surface_variant">@color/novaGray65</color> <!-- #312F33，深色档同值 -->
+    <color name="ella_oled_background">#1B1B1F</color> <!-- 底 -->
+    <color name="ella_oled_surface">#1B1B1F</color> <!-- 底 -->
+    <color name="ella_oled_surface_container">#24242A</color> <!-- 低容器 -->
+    <color name="ella_oled_surface_container_low">#24242A</color> <!-- 低容器 -->
+    <color name="ella_oled_surface_container_high">#2A2A30</color> <!-- 卡 -->
+    <color name="ella_oled_surface_container_highest">#34343B</color> <!-- 最高 -->
+    <color name="ella_oled_surface_bright">#34343B</color> <!-- 最高 -->
+    <color name="ella_oled_surface_variant">#2A2A30</color> <!-- 卡 -->
     <color name="ella_oled_on_surface">@color/novaGray20</color> <!-- #D6D5DA -->
     <color name="ella_oled_on_surface_variant">@color/novaGray40</color> <!-- #949297 -->
-    <color name="ella_oled_outline">@color/novaGray50</color> <!-- #67666A -->
-    <color name="ella_oled_outline_variant">@color/novaGray65</color> <!-- #312F33 -->
+    <color name="ella_oled_outline">@color/novaGray50</color> <!-- #67666A 强描边 -->
+    <color name="ella_oled_outline_variant">#3D3D45</color> <!-- 弱描边 -->
     <color name="ella_oled_primary_container">@color/novaViolet70</color> <!-- #3E2976 -->
     <color name="ella_oled_on_primary_container">@color/novaGray20</color> <!-- #D6D5DA -->
     <color name="ella_oled_secondary_container">@color/novaVioletDesaturated80</color> <!-- #281D44 -->
     <color name="ella_oled_on_secondary_container">@color/novaGray20</color> <!-- #D6D5DA -->
-    <color name="ella_oled_tertiary_container">@color/novaGray90</color> <!-- #121114 -->
+    <color name="ella_oled_tertiary_container">#2A2A30</color> <!-- 卡，跟 container_high -->
     <color name="ella_oled_on_tertiary_container">@color/novaGray20</color> <!-- #D6D5DA -->
     <color name="ella_oled_error_container">@color/novaRed80</color> <!-- #42121F -->
     <color name="ella_oled_on_error_container">@color/novaGray20</color> <!-- #D6D5DA -->
-    <color name="ella_oled_selected">@color/novaGray65</color> <!-- #312F33 surfaceContainerSelected -->
+    <color name="ella_oled_selected">#3A3A42</color> <!-- 选中 surfaceContainerSelected -->
+    <color name="ella_oled_url_background">#121114</color> <!-- 搜索框保留现色，与阶梯解耦 -->
 </resources>""",
     "深黑配色资源",
 )
@@ -370,16 +374,18 @@ patch(
     "AppTheme 表面 attr 现行值",
 )
 
-# AppTheme.Oled 等样式追加到 styles.xml 末尾。Material3 attr 按正式版
-# OledThemeBase 逐项对应；正式版的 colorInformationContainer 等 Acorn
-# 自定义 attr 定义在 Fenix 自己的 attrs.xml，Focus 资源里没有，
-# Compose 层由 oledColorPalette 覆盖，XML 层不写。
+# AppTheme.Oled 等样式追加到 styles.xml 末尾。Material3 attr 清单照
+# 正式版 OledThemeBase，表面值改 Brave 深灰阶梯 ella_oled_*；
+# 正式版的 colorInformationContainer 等 Acorn 自定义 attr 定义在
+# Fenix 自己的 attrs.xml，Focus 资源里没有，Compose 层由菜单
+# oledColorPalette.copy 覆盖，XML 层不写。popup/modal 走
+# container_high 卡色，搜索框走解耦的 ella_oled_url_background。
 patch(
     RES / "values/styles.xml",
     "</resources>",
-    """    <!-- Ella 深黑（OLED）主题：继承 AppTheme，只覆盖与深色档不同的项，
-         参数对应正式版 OledThemeBase + fx_mobile_oled_*。
-         colorPrimary 在 Focus 里是表面色（工具栏/设置栏背景），取纯黑；
+    """    <!-- Ella 深黑主题：继承 AppTheme，只覆盖与深色档不同的项，
+         表面走 Brave 深灰阶梯 ella_oled_*，不再纯黑。
+         colorPrimary 在 Focus 里是表面色（工具栏/设置栏背景），取底色；
          强调色保留 Focus 的 accentBright 粉色，与深色档一致。 -->
     <style name="AppTheme.Oled" parent="AppTheme">
         <item name="android:windowBackground">@color/ella_oled_background</item>
@@ -428,15 +434,15 @@ patch(
         <item name="mozac_caption_text_color">@color/ella_oled_on_surface_variant</item>
         <item name="mozac_widget_favicon_background_color">@color/ella_oled_surface_container_high</item>
         <item name="mozac_widget_favicon_border_color">@color/ella_oled_outline_variant</item>
-        <item name="popupMenuBackground">@color/ella_oled_surface</item>
-        <item name="android:itemBackground">@color/ella_oled_surface</item>
+        <item name="popupMenuBackground">@color/ella_oled_surface_container_high</item>
+        <item name="android:itemBackground">@color/ella_oled_surface_container_high</item>
         <item name="preferenceTheme">@style/PreferenceTheme.Oled</item>
         <item name="alertDialogStyle">@style/DialogStyle.Oled</item>
         <item name="alertDialogTheme">@style/DialogStyle.Oled</item>
         <item name="materialAlertDialogTheme">@style/DialogStyle.Oled</item>
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogTheme.Oled</item>
         <item name="ellaToolbarBackground">@color/ella_oled_surface</item>
-        <item name="ellaUrlBackground">@color/ella_oled_surface_container_high</item>
+        <item name="ellaUrlBackground">@color/ella_oled_url_background</item>
         <item name="ellaDialogBackground">@color/ella_oled_surface_container_high</item>
         <item name="ellaSnackbarBackground">@color/ella_oled_surface_container_high</item>
         <item name="ellaSessionBackground">@color/ella_oled_surface</item>
@@ -445,7 +451,7 @@ patch(
         <item name="ellaHomeBackground">@drawable/ella_oled_home_background</item>
     </style>
 
-    <!-- 深黑档启动屏：纯黑底，启动后切 AppTheme.Oled -->
+    <!-- 深黑档启动屏：深灰底 #1B1B1F，启动后切 AppTheme.Oled -->
     <style name="Theme.App.Starting.Oled" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/ella_oled_background</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_screen</item>
@@ -467,23 +473,23 @@ patch(
     </style>
 
     <style name="AppModalStyle.Oled" parent="AppModalStyle">
-        <item name="android:background">@color/ella_oled_surface</item>
+        <item name="android:background">@color/ella_oled_surface_container_high</item>
     </style>
 </resources>""",
     "AppTheme.Oled 样式",
 )
 
-# 深黑首页背景：纯黑（替代深色档的紫色渐变 home_background）。
+# 深黑首页背景：深灰底（替代深色档的紫色渐变 home_background）。
 (RES / "drawable/ella_oled_home_background.xml").write_text(
     """<?xml version="1.0" encoding="utf-8"?>
-<!-- Ella 深黑档首页/浏览底：纯黑 #000000（正式版 OLED background）。
+<!-- Ella 深黑档首页/浏览底：深灰 #1B1B1F（ella_oled_background）。
      由 ella-stage7.py 生成，AppTheme.Oled 的 ellaHomeBackground 引用。 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <solid android:color="@color/ella_oled_background" />
 </shape>
 """
 )
-print("补丁OK 生成 ella_oled_home_background 纯黑底")
+print("补丁OK 生成 ella_oled_home_background 深灰底")
 
 # ---------------------------------------------------------------------------
 # 8. drawable 直引色改走主题 attr（形状/圆角不变，只换 solid 色来源；
@@ -618,7 +624,7 @@ patch(
         installSplashScreen()
 """,
     """    override fun onCreate(savedInstanceState: Bundle?) {
-        // Ella 深黑档：启动屏也纯黑，postSplash 直接进 AppTheme.Oled。
+        // Ella 深黑档：启动屏也深灰底，postSplash 直接进 AppTheme.Oled。
         if (settings.oledThemeSelected) {
             setTheme(R.style.Theme_App_Starting_Oled)
         }
@@ -628,11 +634,13 @@ patch(
 )
 
 # ---------------------------------------------------------------------------
-# 11. Compose：FocusTheme 深黑色板。Material 色板原样用正式版
-#     acornOledColorScheme()；Focus 自定义色按正式版 OLED 表面/文字
-#     参数映射，强调色保留 Focus 粉色（与深色档一致）。
-#     ellaSettingsBackground 供设置类 Compose 页取底色（深黑纯黑，
-#     其余档仍是 settings_background，不改变现有效果）。
+# 11. Compose：FocusTheme 深黑色板。Material 色板用正式版
+#     acornOledColorScheme().copy(...) 覆盖 Brave 深灰阶梯（与 XML
+#     ella_oled_* 同值）；Focus 自定义色文字仍 novaGray20/40，卡面
+#     topSiteBackground/menuBackground 取卡色 #2A2A30，强调色保留
+#     Focus 粉色（与深色档一致）。
+#     ellaSettingsBackground 供设置类 Compose 页取底色（深黑档
+#     ella_oled_background，其余档仍是 settings_background）。
 # ---------------------------------------------------------------------------
 focus_theme = kt("ui/theme/FocusTheme.kt")
 patch(
@@ -685,18 +693,33 @@ patch(
 private fun darkColorSchemeMaterial(): ColorScheme =
 """,
     """/**
- * Ella 深黑（OLED）色板：Material 色板原样用正式版 acornOledColorScheme()
- * （背景/表面纯黑 #000000、文字 novaGray20 #D6D5DA、容器 novaGray90/
- * novaGray80 等）；Focus 自定义色按同一套参数映射，强调色保留粉色。
+ * Ella 深黑色板：Material 色板用正式版 acornOledColorScheme() 打底，
+ * copy 覆盖 Brave 深灰阶梯（底 #1B1B1F、低容器 #24242A、卡
+ * #2A2A30、最高 #34343B、弱描边 #3D3D45，与 XML ella_oled_* 同值），
+ * 不再纯黑；文字仍 novaGray20/40，强调色保留粉色。
  */
 private fun oledColorPalette(): FocusColors =
     FocusColors(
-        material = acornOledColorScheme(),
+        material =
+            acornOledColorScheme().copy(
+                background = Color(0xFF1B1B1F),
+                surface = Color(0xFF1B1B1F),
+                surfaceVariant = Color(0xFF2A2A30),
+                surfaceBright = Color(0xFF34343B),
+                surfaceDim = Color(0xFF1B1B1F),
+                surfaceContainer = Color(0xFF24242A),
+                surfaceContainerLow = Color(0xFF24242A),
+                surfaceContainerHigh = Color(0xFF2A2A30),
+                surfaceContainerHighest = Color(0xFF34343B),
+                surfaceContainerLowest = Color(0xFF1B1B1F),
+                tertiaryContainer = Color(0xFF2A2A30),
+                outlineVariant = Color(0xFF3D3D45),
+            ),
         dialogActiveControls = PhotonColors.Pink40,
-        topSiteBackground = NovaColors.Gray90,
+        topSiteBackground = Color(0xFF2A2A30),
         topSiteFaviconText = NovaColors.Gray20,
         topSiteTitle = NovaColors.Gray20,
-        menuBackground = NovaColors.Black,
+        menuBackground = Color(0xFF2A2A30),
         menuText = NovaColors.Gray20,
         aboutPageText = NovaColors.Gray20,
         aboutPageLink = PhotonColors.Pink70,
@@ -713,12 +736,12 @@ private fun oledColorPalette(): FocusColors =
         dialogTextColor = NovaColors.Gray20,
     )
 
-/** 设置类 Compose 页底色：深黑档纯黑，其余档保持 settings_background。 */
+/** 设置类 Compose 页底色：深黑档 ella_oled_background，其余档保持 settings_background。 */
 @Composable
 @ReadOnlyComposable
 fun ellaSettingsBackground(): Color =
     if (LocalContext.current.settings.oledThemeSelected) {
-        NovaColors.Black
+        colorResource(R.color.ella_oled_background)
     } else {
         colorResource(R.color.settings_background)
     }
@@ -729,12 +752,11 @@ private fun darkColorSchemeMaterial(): ColorScheme =
     "FocusTheme 深黑色板",
 )
 
-# 首页/引导/生物识别的渐变底：深黑档纯黑，不走紫色渐变。
+# 首页/引导/生物识别的渐变底：深黑档深灰底，不走紫色渐变。
 modifier = kt("ui/theme/Modifier.kt")
 patch(
     modifier,
     "import androidx.compose.ui.res.colorResource\n",
-    "import androidx.compose.ui.graphics.Color\n"
     "import androidx.compose.ui.platform.LocalContext\n"
     "import androidx.compose.ui.res.colorResource\n",
     "gradientBackground imports",
@@ -752,17 +774,18 @@ patch(
     val gradient =
 """,
     """fun Modifier.gradientBackground() = composed {
-    // Ella 深黑档：纯黑底，不走深色档的紫色渐变。
+    // Ella 深黑档：深灰底，不走深色档的紫色渐变。
     if (LocalContext.current.settings.oledThemeSelected) {
-        return@composed background(color = Color.Black)
+        return@composed background(color = colorResource(R.color.ella_oled_background))
     }
     val gradient =
 """,
-    "gradientBackground 深黑纯黑",
+    "gradientBackground 深黑深灰底",
 )
 
-# 菜单：深黑档原样用正式版 oledColorPalette + acornOledColorScheme，
-# 菜单底纯黑、选中容器 novaGray65，不再是深色档的紫色。
+# 菜单：深黑档用正式版 oledColorPalette + acornOledColorScheme 打底，
+# 两者都 copy 覆盖 Brave 深灰阶梯（菜单项卡 #2A2A30、选中 #3A3A42、
+# 弱描边 #3D3D45），不再纯黑，也不再是深色档的紫色。
 menu_theme = kt("menu/MenuTheme.kt")
 patch(
     menu_theme,
@@ -776,6 +799,7 @@ import org.mozilla.focus.R
     """import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import mozilla.components.compose.base.theme.AcornTheme
@@ -795,11 +819,30 @@ fun MenuTheme(content: @Composable () -> Unit) {
 """,
     """@Composable
 fun MenuTheme(content: @Composable () -> Unit) {
-    // Ella 深黑档：原样用正式版 OLED 色板，菜单底纯黑。
+    // Ella 深黑档：正式版 OLED 色板打底，copy 覆盖 Brave 深灰阶梯。
     if (LocalContext.current.settings.oledThemeSelected) {
         AcornTheme(
-            colors = oledColorPalette,
-            colorScheme = acornOledColorScheme(),
+            colors =
+                oledColorPalette.copy(
+                    surfaceDimVariant = Color(0xFF24242A),
+                    surfaceContainerSelected = Color(0xFF3A3A42),
+                    sheetOutline = Color(0xFF3D3D45),
+                ),
+            colorScheme =
+                acornOledColorScheme().copy(
+                    background = Color(0xFF1B1B1F),
+                    surface = Color(0xFF1B1B1F),
+                    surfaceVariant = Color(0xFF2A2A30),
+                    surfaceBright = Color(0xFF34343B),
+                    surfaceDim = Color(0xFF1B1B1F),
+                    surfaceContainer = Color(0xFF24242A),
+                    surfaceContainerLow = Color(0xFF24242A),
+                    surfaceContainerHigh = Color(0xFF2A2A30),
+                    surfaceContainerHighest = Color(0xFF34343B),
+                    surfaceContainerLowest = Color(0xFF1B1B1F),
+                    tertiaryContainer = Color(0xFF2A2A30),
+                    outlineVariant = Color(0xFF3D3D45),
+                ),
             gradients = oledAcornGradientScheme,
             content = content,
         )
@@ -811,7 +854,8 @@ fun MenuTheme(content: @Composable () -> Unit) {
 )
 
 # ---------------------------------------------------------------------------
-# 12. 直引 settings_background / home_background 的代码点改深黑纯黑。
+# 12. 直引 settings_background / home_background 的代码点改深黑深灰底
+#     （ella_oled_background，不写死纯黑）。
 # ---------------------------------------------------------------------------
 base_compose = kt("settings/BaseComposeFragment.kt")
 patch(
@@ -842,7 +886,7 @@ patch(
     "                        backgroundColorResource == R.color.settings_background &&\n"
     "                        requireContext().settings.oledThemeSelected\n"
     "                    ) {\n"
-    "                        android.graphics.Color.BLACK\n"
+    "                        ContextCompat.getColor(requireContext(), R.color.ella_oled_background)\n"
     "                    } else {\n"
     "                        ContextCompat.getColor(requireContext(), backgroundColorResource)\n"
     "                    }\n"
@@ -873,7 +917,7 @@ patch_all(
     expect=2,
 )
 
-# 首页背景图：深色档是紫色渐变 vector，深黑档换纯黑 drawable（两处）。
+# 首页背景图：深色档是紫色渐变 vector，深黑档换深灰底 drawable（两处）。
 patch_all(
     kt("fragment/UrlInputFragment.kt"),
     "                    R.drawable.home_background,\n",
@@ -882,11 +926,11 @@ patch_all(
     "                    } else {\n"
     "                        R.drawable.home_background\n"
     "                    },\n",
-    "首页背景深黑纯黑",
+    "首页背景深黑深灰底",
     expect=2,
 )
 
-# 支持页自定义标签的工具栏色：深黑档纯黑。
+# 支持页自定义标签的工具栏色：深黑档深灰底 ella_oled_background。
 support = kt("utils/SupportUtils.kt")
 patch(
     support,
@@ -899,7 +943,7 @@ patch(
     support,
     "            ContextCompat.getColor(activity, R.color.settings_background),\n",
     "            if (activity.settings.oledThemeSelected) {\n"
-    "                android.graphics.Color.BLACK\n"
+    "                ContextCompat.getColor(activity, R.color.ella_oled_background)\n"
     "            } else {\n"
     "                ContextCompat.getColor(activity, R.color.settings_background)\n"
     "            },\n",
