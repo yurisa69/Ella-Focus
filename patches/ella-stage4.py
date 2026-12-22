@@ -917,6 +917,13 @@ patch(
 _input_toolbar = kt("input/InputToolbarIntegration.kt")
 patch(
     _input_toolbar,
+    "import androidx.appcompat.widget.AppCompatEditText",
+    "import androidx.appcompat.content.res.AppCompatResources\n"
+    "import androidx.appcompat.widget.AppCompatEditText",
+    "InputToolbarIntegration AppCompatResources import",
+)
+patch(
+    _input_toolbar,
     "import mozilla.components.support.base.feature.LifecycleAwareFeature",
     "import mozilla.components.support.base.android.Padding\n"
     "import mozilla.components.support.base.feature.LifecycleAwareFeature",
