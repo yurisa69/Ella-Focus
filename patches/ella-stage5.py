@@ -15,6 +15,8 @@
    自定义标签不显示。G 图取自包内 google-b-m.xml 内嵌的 96x96 PNG。
 2) 标签按钮换圆形数字（EllaTabCounterAction，权重/显隐逻辑不动）。
 3) 搜索框背景圆角 8dp 改 20dp（框高 40dp 不变，即胶囊形）。
+4) 打开软件不自动聚焦搜索框：首页停在显示模式不弹键盘，用户点搜索框
+   或谷歌图标才进编辑聚焦；覆盖层编辑现有网页地址仍自动聚焦。
 """
 import base64
 import pathlib
@@ -256,6 +258,15 @@ patch(
         toolbar.edit.setIconClickListener {
             toolbar.edit.focus()
             toolbar.showKeyboard()
+        }
+
+        // Ella：首页启动停在显示模式（不自动聚焦弹键盘），显示态同样
+        // 显示谷歌图标，点击进编辑模式聚焦弹键盘，与点搜索框一致。
+        toolbar.display.setEllaGoogleIcon(
+            AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_google_toolbar),
+            fragment.resources.getString(R.string.ella_google_search_description),
+        ) {
+            toolbar.editMode()
         }
     }""",
     "InputToolbarIntegration 谷歌图标",
@@ -824,4 +835,56 @@ for _name in [
 ]:
     assert _strings_text.count(f'name="{_name}"') == 1, f"文案 {_name} 缺失或重复"
 print("补丁OK 书签接线收尾断言通过")
+
+# ---------------------------------------------------------------------------
+# 7. 打开软件不自动聚焦搜索框
+# ---------------------------------------------------------------------------
+# 上游首页两处无条件 editMode()（initializeViewStates + onResume 首次），
+# editMode 内部 edit.focus() 弹键盘，即打开软件自动聚焦。改法：只有覆盖层
+# （isOverlay，用户在浏览页点了地址栏编辑现有网页）才自动进编辑聚焦；
+# 首页停在显示模式，用户点搜索框（DisplayToolbar 默认 onUrlClicked 进
+# editMode）或谷歌图标（上面 display 图标点击 editMode）才聚焦弹键盘。
+patch(
+    _url_input,
+    """        if (!isInitialized) {
+            // Explicitly switching to "edit mode" here in order to focus the toolbar and select
+            // all text in it. We only want to do this once per fragment.
+            binding.browserToolbar.editMode()
+            isInitialized = true
+        }""",
+    """        if (!isInitialized) {
+            // Ella: only auto-focus when editing an existing tab's URL (overlay).
+            // On the home screen stay in display mode so opening the app does
+            // not focus the search box or pop up the keyboard; tapping the
+            // search box or the Google icon enters edit mode and focuses.
+            if (isOverlay) {
+                binding.browserToolbar.editMode()
+            }
+            isInitialized = true
+        }""",
+    "UrlInputFragment onResume 不自动聚焦",
+)
+patch(
+    _url_input,
+    """        binding.browserToolbar.editMode()
+        setHomeMenu()""",
+    """        // Ella: home stays in display mode (no auto-focus/keyboard on open);
+        // the overlay editing an existing tab still starts in edit mode.
+        if (isOverlay) {
+            binding.browserToolbar.editMode()
+        } else {
+            binding.browserToolbar.displayMode()
+        }
+        setHomeMenu()""",
+    "UrlInputFragment initializeViewStates 不自动聚焦",
+)
+_url_input_text = _url_input.read_text()
+assert _url_input_text.count("binding.browserToolbar.editMode()") == 2, (
+    "UrlInputFragment editMode 应只剩覆盖层两处"
+)
+assert _url_input_text.count("if (isOverlay) {") >= 2, "覆盖层聚焦条件未接线"
+assert "toolbar.display.setEllaGoogleIcon(" in _input_toolbar.read_text(), (
+    "首页显示态谷歌图标未接线"
+)
+print("补丁OK 打开软件不自动聚焦断言通过")
 print("阶段5书签接线补丁全部应用完成")
