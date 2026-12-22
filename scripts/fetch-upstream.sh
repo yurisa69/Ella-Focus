@@ -113,9 +113,13 @@ cp "$ROOT"/patches/ella-src/org/mozilla/focus/bookmarks/*.kt \
 python3 "$ROOT/patches/ella-stage6.py"
 echo "阶段6补丁已应用"
 
-# 补丁9：阶段7 深黑主题档（正式版 OLED/Darkest，保留原深浅三档）
+# 补丁9：阶段7 深黑主题档（Brave 深灰阶梯，保留原深浅三档）
 python3 "$ROOT/patches/ella-stage7.py"
 echo "阶段7补丁已应用"
+
+# 补丁10：阶段8 垃圾桶删掉、清除进三点菜单
+python3 "$ROOT/patches/ella-stage8.py"
+echo "阶段8补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。
 # 上游 release 默认借 signingConfigs.debug（官方包由外部服务签名），
