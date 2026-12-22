@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Ella 高级隐私模式开关：默认普通模式，开关持久化；新标签统一按开关创建。"""
+import pathlib
+ROOT = pathlib.Path.cwd()
+FOCUS = ROOT / "mobile/android/focus-android"
+TABS = ROOT / "mobile/android/android-components/components/feature/tabs/src/main/java/mozilla/components/feature/tabs/TabsUseCases.kt"
+
+def patch(p, old, new, label):
+    s = p.read_text()
+    assert s.count(old) == 1, (label, s.count(old), p)
+    p.write_text(s.replace(old, new))
+    print("补丁OK", label)
+
+def kt(r):
+    return FOCUS / "app/src/main/java/org/mozilla/focus" / r
+
+# 1. 持久化偏好：SharedPreferences，默认 false（普通模式，保留登录 Cookie）。
+patch(
+    FOCUS / "app/src/main/res/values/preference_keys.xml",
+    '    <string name="pref_key_remote_debugging" translatable="false"><xliff:g id="preference_key">pref_remote_debugging</xliff:g></string>\n',
+    '    <string name="pref_key_remote_debugging" translatable="false"><xliff:g id="preference_key">pref_remote_debugging</xliff:g></string>\n'
+    '    <string name="pref_key_ella_privacy_mode" translatable="false">ella_privacy_mode</string>\n',
+    "隐私模式偏好键",
+)
+patch(
+    kt("utils/Settings.kt"),
+    "    /** Checks if remote debugging via USB is enabled. Defaults to false. */\n",
+    """    /** Ella 隐私模式开关。默认 false=普通模式；持久保存，直到用户在高级设置手动切换。 */
+    val ellaPrivacyMode: Boolean
+        get() = preferences.getBoolean(getPreferenceKey(R.string.pref_key_ella_privacy_mode), false)
+
+    /** Checks if remote debugging via USB is enabled. Defaults to false. */
+""",
+    "Settings.ellaPrivacyMode",
+)
+
+# 2. 高级设置页开关（入口已存在：设置 -> Advanced；标题改中文「高级」）。
+patch(
+    FOCUS / "app/src/main/res/xml/advanced_settings.xml",
+    "        <androidx.preference.SwitchPreference\n            android:defaultValue=\"false\"\n            android:key=\"@string/pref_key_remote_debugging\"",
+    """        <androidx.preference.SwitchPreference
+            android:defaultValue="false"
+            android:key="@string/pref_key_ella_privacy_mode"
+            android:layout="@layout/focus_preference_no_icon"
+            android:summary="@string/ella_privacy_mode_summary"
+            android:title="@string/ella_privacy_mode_title" />
+
+        <androidx.preference.SwitchPreference
+            android:defaultValue="false"
+            android:key="@string/pref_key_remote_debugging\"""",
+    "高级页隐私模式开关",
+)
+patch(
+    FOCUS / "app/src/main/res/values/strings.xml",
+    "</resources>",
+    """    <string name="ella_privacy_mode_title">隐私模式</string>
+    <string name="ella_privacy_mode_summary">打开后新建标签使用隐私模式；关闭为普通模式，保留网站登录。已有标签不转换。</string>
+</resources>""",
+    "隐私模式文案",
+)
+# 设置首页高级入口中文标题/摘要
+patch(
+    kt("settings/SettingsScreen.kt"),
+    "            title = R.string.preference_category_advanced,\n            summary = stringResource(id = R.string.preference_advanced_summary),",
+    "            title = R.string.ella_advanced_title,\n            summary = stringResource(id = R.string.ella_advanced_summary),",
+    "设置高级入口中文",
+)
+patch(
+    FOCUS / "app/src/main/res/values/strings.xml",
+    "</resources>",
+    """    <string name="ella_advanced_title">高级</string>
+    <string name="ella_advanced_summary">隐私模式等高级选项</string>
+</resources>""",
+    "高级入口文案",
+)
+
+# 3. 中心控制：TabsUseCases 所有新建标签（addTab / selectOrAddTab）统一按开关，
+#    覆盖地址栏搜索、书签、外部链接、标签弹窗、扩展选项页、window.open 等调用方。
+patch(
+    TABS,
+    """class TabsUseCases(
+    store: BrowserStore,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {""",
+    """class TabsUseCases(
+    store: BrowserStore,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    // Ella: when set, every newly created tab follows this provider (advanced privacy-mode switch),
+    // regardless of the private flag passed by callers. Existing/restored tabs are not converted.
+    private val ellaPrivateModeProvider: (() -> Boolean)? = null,
+) {""",
+    "TabsUseCases 模式提供者",
+)
+patch(
+    TABS,
+    "    class AddNewTabUseCase internal constructor(private val store: BrowserStore) : LoadUrlUseCase {",
+    "    class AddNewTabUseCase internal constructor(\n        private val store: BrowserStore,\n        private val ellaPrivateModeProvider: (() -> Boolean)? = null,\n    ) : LoadUrlUseCase {",
+    "AddNewTabUseCase 提供者",
+)
+patch(
+    TABS,
+    """            val tab =
+                createTab(
+                    url = url,
+                    private = private,""",
+    """            val tab =
+                createTab(
+                    url = url,
+                    private = ellaPrivateModeProvider?.invoke() ?: private,""",
+    "addTab 按开关",
+)
+patch(
+    TABS,
+    "    class SelectOrAddUseCase(private val store: BrowserStore) {",
+    "    class SelectOrAddUseCase(\n        private val store: BrowserStore,\n        private val ellaPrivateModeProvider: (() -> Boolean)? = null,\n    ) {",
+    "SelectOrAddUseCase 提供者",
+)
+patch(
+    TABS,
+    """        ): String {
+            val existingTab =
+                if (ignoreFragment) {
+                    store.state.findNormalOrPrivateTabByUrlIgnoringFragment(url, private)
+                } else {
+                    store.state.findNormalOrPrivateTabByUrl(url, private)
+                }""",
+    """        ): String {
+            val ellaPrivate = ellaPrivateModeProvider?.invoke() ?: private
+            val existingTab =
+                if (ignoreFragment) {
+                    store.state.findNormalOrPrivateTabByUrlIgnoringFragment(url, ellaPrivate)
+                } else {
+                    store.state.findNormalOrPrivateTabByUrl(url, ellaPrivate)
+                }""",
+    "selectOrAdd 查找按开关",
+)
+patch(
+    TABS,
+    """                val tab =
+                    createTab(
+                        url = url,
+                        private = private,
+                        source = source,""",
+    """                val tab =
+                    createTab(
+                        url = url,
+                        private = ellaPrivate,
+                        source = source,""",
+    "selectOrAdd 新建按开关",
+)
+patch(
+    TABS,
+    "    val addTab: AddNewTabUseCase by lazy { AddNewTabUseCase(store) }",
+    "    val addTab: AddNewTabUseCase by lazy { AddNewTabUseCase(store, ellaPrivateModeProvider) }",
+    "addTab 接线",
+)
+patch(
+    TABS,
+    "    val selectOrAddTab: SelectOrAddUseCase by lazy { SelectOrAddUseCase(store) }",
+    "    val selectOrAddTab: SelectOrAddUseCase by lazy { SelectOrAddUseCase(store, ellaPrivateModeProvider) }",
+    "selectOrAddTab 接线",
+)
+patch(
+    kt("Components.kt"),
+    "    val tabsUseCases: TabsUseCases by lazy { TabsUseCases(store) }",
+    "    val tabsUseCases: TabsUseCases by lazy {\n        TabsUseCases(store, ellaPrivateModeProvider = { context.settings.ellaPrivacyMode })\n    }",
+    "Components 接开关",
+)
+
+# 4. 地址栏隐私视觉跟随开关（不再写死隐私样式）。
+patch(
+    kt("fragment/UrlInputFragment.kt"),
+    "        binding.browserToolbar.private = true",
+    "        binding.browserToolbar.private = requireContext().settings.ellaPrivacyMode",
+    "地址栏隐私视觉",
+)
+patch(
+    kt("input/InputToolbarIntegration.kt"),
+    "        toolbar.private = true",
+    "        toolbar.private = settings.ellaPrivacyMode",
+    "输入工具栏隐私视觉",
+)
+
+# 5. 扩展薄页面 EngineSession 同样按开关（非标签路径）。
+patch(
+    kt("addons/EllaAddonSessionFragment.kt"),
+    "import org.mozilla.focus.ext.components\n",
+    "import org.mozilla.focus.ext.components\nimport org.mozilla.focus.ext.settings\n",
+    "扩展页 settings import",
+)
+patch(
+    kt("addons/EllaAddonSessionFragment.kt"),
+    "requireContext().components.engine.createSession(private = true)",
+    "requireContext().components.engine.createSession(private = requireContext().settings.ellaPrivacyMode)",
+    "扩展页按开关",
+)
+
+for token, path in [
+    ("ellaPrivacyMode", kt("utils/Settings.kt")),
+    ("ellaPrivateModeProvider", TABS),
+    ("pref_key_ella_privacy_mode", FOCUS / "app/src/main/res/xml/advanced_settings.xml"),
+]:
+    assert token in path.read_text(), token
+print("高级隐私模式开关补丁完成：默认普通，已有标签不转换")
