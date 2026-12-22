@@ -197,7 +197,7 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         }
     }
 
-    private fun setSort(newSort: EllaBookmarkSort) {
+    private fun applySort(newSort: EllaBookmarkSort) {
         sort = newSort
         requireContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -464,7 +464,7 @@ class EllaBookmarksFragment : BaseComposeFragment() {
             Column(modifier = Modifier.fillMaxSize()) {
                 Header(
                     counts = ui?.counts,
-                    onSortSelected = { setSort(it) },
+                    onSortSelected = { applySort(it) },
                     onAddBookmark = {
                         editFolderId = currentFolderId
                         editTarget = EditTarget.AddBookmark(currentFolderId)
