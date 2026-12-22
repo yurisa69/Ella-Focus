@@ -155,8 +155,10 @@ jobs:
           fi
           echo "签名校验通过：CN=Ella"
           unzip -l "$apk" | grep -E 'lib/[^/]+/' | awk '{print $4}' | cut -d/ -f2 | sort -u
-          apk_file="Ella-$ELLA_VERSION-arm64-v8a.apk"
-          cp "$apk" "$apk_file"
+          apk_name="Ella-$ELLA_VERSION-arm64-v8a.apk"
+          cp "$apk" "$apk_name"
+          apk_file="Ella-Stable-v$ELLA_VERSION-arm64-v8a.zip"
+          zip -9 "$apk_file" "$apk_name"
           sha256="$(sha256sum "$apk_file" | cut -d' ' -f1)"
           echo "SHA256：$sha256"
           echo "apk_file=$apk_file" >> "$GITHUB_OUTPUT"
