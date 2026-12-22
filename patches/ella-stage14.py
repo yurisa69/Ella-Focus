@@ -129,7 +129,7 @@ for p in sorted(KT.rglob("*.kt")):
         stripped = line.strip()
         is_metric = any(
             re.match(rf"{re.escape(r)}(\.|\[)", stripped) for r in roots
-        ) and (".record(" in line or ".accumulateSamples(" in line or ".add(" in line)
+        ) and (".record(" in line or ".accumulateSamples(" in line or ".add(" in line or ".set(" in line)
         if is_metric:
             balance = line.count("(") - line.count(")")
             i += 1
@@ -193,27 +193,15 @@ j = s.index(end_marker, i) + len(end_marker)
 s = s[:i] + "        showBrandedFeedbackSnackbar()\n" + s[j:]
 write(main, s)
 print("补丁OK 清除后只显示反馈")
-for fn in ["shouldShowWidgetPromo", "showWidgetPromo"]:
-    s = read(main)
-    m = re.search(rf"    (?:/\*\*.*?\*/\n    )?private fun {fn}\(", s, re.S)
-    assert m, fn
-    # 向前吞掉紧邻的 KDoc
-    i = m.start()
-    doc = s.rfind("    /**", 0, i)
-    if doc != -1 and "*/" in s[doc:i] and s[doc:i].count("\n") < 15:
-        i = doc
-    brace = s.index("{", m.start())
-    depth = 0
-    k = brace
-    while True:
-        if s[k] == "{": depth += 1
-        elif s[k] == "}":
-            depth -= 1
-            if depth == 0:
-                break
-        k += 1
-    write(main, s[:i] + s[k + 2:])
-    print("补丁OK 删除", fn)
+# 精确签名整删推广函数；勿用跨函数正则（曾吞 reactToEraseAction 函数头）。
+remove_braced(main, "    private fun shouldShowWidgetPromo(\n"
+                    "        onboardingFeature: FeatureHolder<Onboarding>,\n"
+                    "        clearCount: Int,\n"
+                    "    ): Boolean {", "shouldShowWidgetPromo 函数")
+remove_braced(main, "    private fun showWidgetPromo(onboardingFeature: FeatureHolder<Onboarding>) {",
+              "showWidgetPromo 函数")
+patch(main, "                    showStartBrowsingCfr = ::showStartBrowsingCfr,\n",
+      "                    showStartBrowsingCfr = {},\n", "启动 CFR 回调置空")
 remove_span(main, "    /**\n     * Shows the \"Start Browsing\" CFR",
             "    }\n\n", "启动 CFR 函数")
 remove_lines(main, ["showStartBrowsingCfr()",
@@ -364,7 +352,7 @@ vis = kt("session/VisibilityLifeCycleCallback.kt")
 patch(vis, "import org.mozilla.focus.telemetry.startuptelemetry.DefaultActivityLifecycleCallbacks\n",
       "import android.app.Application\n", "Visibility 回调 import")
 patch(vis, "class VisibilityLifeCycleCallback(private val context: Context) : DefaultActivityLifecycleCallbacks {",
-      "class VisibilityLifeCycleCallback(private val context: Context) : Application.ActivityLifecycleCallbacks {",
+      "class VisibilityLifeCycleCallback(private val context: Context) :\n      Application.ActivityLifecycleCallbacks, ComponentCallbacks2 {",
       "Visibility 回调接口")
 # ActivityLifecycleCallbacks 其余方法补空实现
 s = read(vis)
@@ -374,6 +362,8 @@ if "onActivityPaused" not in s:
                   "    override fun onActivityResumed(activity: Activity) = Unit\n\n"
                   "    override fun onActivitySaveInstanceState(activity: Activity, bundle: Bundle) = Unit\n\n"
                   "    override fun onActivityDestroyed(activity: Activity) = Unit\n\n"
+                  "    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit\n\n"
+                  "    @Deprecated(\"Deprecated in Java\") override fun onLowMemory() = Unit\n\n"
                   "    override fun onTrimMemory(level: Int) {", 1)
     write(vis, s)
 
@@ -423,7 +413,7 @@ remove_braced(adv2, "    override fun onPreferenceTreeClick(preference: Preferen
 about = kt("fragment/about/AboutFragment.kt")
 remove_span(about, "        val secretSettingsUnlocker = remember {\n",
             "        }\n\n", "关于页隐藏设置解锁器")
-patch(about, "            onLogoClick = secretSettingsUnlocker::increment,\n", "", "关于页 logo 点击")
+patch(about, "            onLogoClick = secretSettingsUnlocker::increment,\n", "            onLogoClick = {},\n", "关于页 logo 点击置空")
 unlocker = kt("fragment/about/SecretSettingsUnlocker.kt")
 if unlocker.exists():
     unlocker.unlink()
@@ -431,8 +421,8 @@ if unlocker.exists():
 interceptor = kt("engine/AppContentInterceptor.kt")
 remove_span(interceptor, '            "about:crashes" -> {\n',
             "            }\n\n", "about:crashes 拦截")
-remove_lines(interceptor, ["import org.mozilla.focus.ext.components",
-                           "import org.mozilla.focus.state.AppAction"], "AppContentInterceptor 残留 import", minimum=0)
+# components 仍供 appLinksInterceptor 使用，只删 AppAction。
+remove_lines(interceptor, ["import org.mozilla.focus.state.AppAction"], "AppContentInterceptor AppAction import")
 
 # ---------------------------------------------------------------------------
 # 8. 删除 telemetry/experiments 目录与指标/实验定义文件。
