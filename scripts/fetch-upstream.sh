@@ -127,6 +127,9 @@ cp "$ROOT"/patches/ella-src/org/mozilla/focus/browser/*.kt \
   mobile/android/focus-android/app/src/main/java/org/mozilla/focus/browser/
 python3 "$ROOT/patches/ella-stage9.py"
 python3 "$ROOT/patches/ella-stage10.py"
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/logins
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/logins/*.kt mobile/android/focus-android/app/src/main/java/org/mozilla/focus/logins/
+python3 "$ROOT/patches/ella-stage11.py"
 echo "阶段9补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。

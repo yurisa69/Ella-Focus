@@ -1,0 +1,128 @@
+package org.mozilla.focus.logins
+
+import android.os.Bundle
+import android.view.View
+import android.widget.Toast
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import mozilla.components.concept.storage.Login
+import mozilla.components.concept.storage.LoginEntry
+import mozilla.components.lib.auth.AuthenticationDelegate
+import mozilla.components.lib.auth.BiometricPromptAuth
+import mozilla.components.lib.auth.canUseBiometricFeature
+import org.mozilla.focus.ext.requireComponents
+import org.mozilla.focus.settings.BaseComposeFragment
+
+/** 本地密码管理：官方 SyncableLoginsStorage 仅作本机加密库，不登录账户、不启用同步。 */
+class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
+    override val titleText: String = "密码"
+    private var unlocked by mutableStateOf(false)
+    private var authError by mutableStateOf("")
+    private var auth: BiometricPromptAuth? = null
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        auth = BiometricPromptAuth(requireContext(), this, this).also { it.start() }
+        if (requireContext().canUseBiometricFeature()) {
+            auth?.requestAuthentication("验证身份", "查看已保存的密码")
+        }
+    }
+    override fun onDestroyView() { auth?.stop(); auth = null; unlocked = false; super.onDestroyView() }
+    override fun onAuthSuccess() { unlocked = true }
+    override fun onAuthError(errorText: String) { authError = errorText }
+    override fun onAuthFailure() { authError = "验证失败" }
+
+    @Composable
+    override fun Content() {
+        if (!unlocked) {
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+                Text("密码已锁定", style = MaterialTheme.typography.titleLarge)
+                if (authError.isNotEmpty()) Text(authError)
+                Spacer(Modifier.height(16.dp))
+                if (requireContext().canUseBiometricFeature()) {
+                    Button(onClick = { auth?.requestAuthentication("验证身份", "查看已保存的密码") }) { Text("指纹或锁屏验证") }
+                } else {
+                    Text("此设备未设置指纹或锁屏密码。")
+                    Button(onClick = { unlocked = true }) { Text("仍然查看") }
+                }
+            }
+            return
+        }
+        var logins by remember { mutableStateOf<List<Login>>(emptyList()) }
+        var editing by remember { mutableStateOf<Login?>(null) }
+        var adding by remember { mutableStateOf(false) }
+        var tick by remember { mutableIntStateOf(0) }
+        LaunchedEffect(tick) {
+            logins = runCatching { requireComponents.passwordsStorage.list() }.getOrDefault(emptyList())
+        }
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("已保存的密码", style = MaterialTheme.typography.titleLarge)
+                Button(onClick = { adding = true }) { Text("添加") }
+            }
+            if (logins.isEmpty()) Text("暂无已保存的密码", Modifier.padding(16.dp))
+            LazyColumn {
+                items(logins, key = { it.guid }) { login ->
+                    Column(Modifier.fillMaxWidth().clickable { editing = login }.padding(16.dp)) {
+                        Text(login.origin, style = MaterialTheme.typography.titleMedium)
+                        Text(login.username.ifEmpty { "（无用户名）" })
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+        if (adding) LoginDialog(null, { adding = false }) { origin, user, pass ->
+            lifecycleScope.launch {
+                runCatching { requireComponents.passwordsStorage.add(LoginEntry(origin, username = user, password = pass)) }
+                    .onFailure { Toast.makeText(requireContext(), "保存失败", Toast.LENGTH_SHORT).show() }
+                adding = false; tick++
+            }
+        }
+        editing?.let { login ->
+            LoginDialog(login, { editing = null }, onDelete = {
+                lifecycleScope.launch { requireComponents.passwordsStorage.delete(login.guid); editing = null; tick++ }
+            }) { origin, user, pass ->
+                lifecycleScope.launch {
+                    runCatching {
+                        requireComponents.passwordsStorage.update(login.guid, login.toEntry().copy(origin = origin, username = user, password = pass))
+                    }.onFailure { Toast.makeText(requireContext(), "保存失败", Toast.LENGTH_SHORT).show() }
+                    editing = null; tick++
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun LoginDialog(login: Login?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null,
+                            onSave: (String, String, String) -> Unit) {
+        var origin by remember(login) { mutableStateOf(login?.origin ?: "https://") }
+        var user by remember(login) { mutableStateOf(login?.username ?: "") }
+        var pass by remember(login) { mutableStateOf(login?.password ?: "") }
+        var show by remember { mutableStateOf(false) }
+        AlertDialog(onDismissRequest = onDismiss,
+            title = { Text(if (login == null) "添加密码" else "编辑密码") },
+            text = { Column {
+                OutlinedTextField(origin, { origin = it }, label = { Text("网站") }, singleLine = true)
+                OutlinedTextField(user, { user = it }, label = { Text("用户名") }, singleLine = true)
+                OutlinedTextField(pass, { pass = it }, label = { Text("密码") }, singleLine = true,
+                    visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = { TextButton(onClick = { show = !show }) { Text(if (show) "隐藏" else "显示") } })
+            } },
+            confirmButton = { Button(onClick = { onSave(origin.trim(), user, pass) },
+                enabled = origin.isNotBlank() && pass.isNotEmpty()) { Text("保存") } },
+            dismissButton = { Row {
+                if (onDelete != null) TextButton(onClick = onDelete) { Text("删除") }
+                TextButton(onClick = onDismiss) { Text("取消") }
+            } })
+    }
+}
