@@ -126,6 +126,50 @@ patch(
 )
 
 
+
+# 不安全警告三角照参考浏览器：实心红三角带深色感叹号镂空，
+# 上游 mozac 警告是描边三角，不还原。
+(FOCUS / "app/src/main/res/drawable/ella_ic_warning_solid.xml").write_text(
+    """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#E5484D"
+        android:fillType="evenOdd"
+        android:pathData="M12,3.2L21.4,19.6Q21.8,20.4 20.9,20.4H3.1Q2.2,20.4 2.6,19.6ZM11.1,9.6h1.8v5.4h-1.8zM12,16.4a1.15,1.15 0,1 0,0 2.3a1.15,1.15 0,1 0,0 -2.3z" />
+</vector>
+"""
+)
+print("补丁OK 实心红警告三角")
+
+
+# Cookie 图标用描边线条版：咬口轮廓描边加实心圆点，
+# 颜色随主题 tint。
+(FOCUS / "app/src/main/res/drawable/ella_ic_cookie_solid.xml").write_text(
+    """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M17,3.3A10,10 0,1 0,22 12Q19.2,10.8 18.9,8.2Q18.7,5.2 17,3.3Z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M11,8.3a1.2,1.2 0,1 0,0 2.4a1.2,1.2 0,1 0,0 -2.4zM8.5,13.2a1.3,1.3 0,1 0,0 2.6a1.3,1.3 0,1 0,0 -2.6zM15,14.5a1,1 0,1 0,0 2a1,1 0,1 0,0 -2z" />
+</vector>
+"""
+)
+print("补丁OK 描边曲奇 Cookie 图标")
+
 # 三点菜单图标：上游圆点半径 1.5 且偏右，真机看着像小方块。
 # 改居中圆点半径 2.1，上下点 y=4.8/19.2。
 _dots = ROOT / "mobile/android/android-components/components/ui/icons/src/main/res/drawable/mozac_ic_more_vertical_round_24.xml"
