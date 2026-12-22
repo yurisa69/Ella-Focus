@@ -113,14 +113,14 @@ class EllaWebExtensionPromptFeature(
         val addon = Addon.newFromWebExtension(request.extension, addonManager.toInstalledState(request.extension))
         when (request) {
             is WebExtensionPromptRequest.AfterInstallation.Permissions.Required ->
-                showPermissions(addon, request, PermissionsDialogMode.INSTALL)
+                showPermissions(addon, request, request.permissions, request.origins, request.dataCollectionPermissions, PermissionsDialogMode.INSTALL)
             is WebExtensionPromptRequest.AfterInstallation.Permissions.Optional -> {
                 val promptable =
                     Addon.localizePermissions(request.permissions, context).isNotEmpty() ||
                         request.origins.isNotEmpty() ||
                         request.dataCollectionPermissions.isNotEmpty()
                 if (promptable) {
-                    showPermissions(addon, request, PermissionsDialogMode.OPTIONAL)
+                    showPermissions(addon, request, request.permissions, request.origins, request.dataCollectionPermissions, PermissionsDialogMode.OPTIONAL)
                 } else {
                     request.onConfirm(true)
                     consume()
@@ -133,6 +133,9 @@ class EllaWebExtensionPromptFeature(
     private fun showPermissions(
         addon: Addon,
         request: WebExtensionPromptRequest.AfterInstallation.Permissions,
+        permissions: List<String>,
+        origins: List<String>,
+        dataCollectionPermissions: List<String>,
         mode: PermissionsDialogMode,
     ) {
         if (fragmentManager.findFragmentByTag(PERMISSIONS_TAG) != null) return
@@ -140,9 +143,9 @@ class EllaWebExtensionPromptFeature(
                 addon = addon,
                 mode = mode,
                 promptInstanceId = request.instanceId,
-                permissions = request.permissions,
-                origins = request.origins,
-                dataCollectionPermissions = request.dataCollectionPermissions,
+                permissions = permissions,
+                origins = origins,
+                dataCollectionPermissions = dataCollectionPermissions,
                 promptsStyling = AddonDialogFragment.PromptsStyling(Gravity.BOTTOM, true),
                 onPositiveButtonClicked = { _, privateAllowed, technicalAllowed ->
                     val allowed = privateAllowed && context.settings.shouldAllowExtensionsInPrivateBrowsing()
