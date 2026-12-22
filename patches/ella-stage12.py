@@ -204,3 +204,27 @@ for token, path in [
 ]:
     assert token in path.read_text(), token
 print("高级隐私模式开关补丁完成：默认普通，已有标签不转换")
+
+# 6. Focus 的 SanityCheckMiddleware 禁止普通标签（normalTabs 非空抛 IllegalStateException），
+#    普通模式建标签即闪退。正式版无此中间件，移除。
+patch(kt("Components.kt"), "                        SanityCheckMiddleware(),\n", "", "移除禁止普通标签中间件")
+# 7. 标签弹窗只列隐私标签，普通标签看不见。改列全部标签。
+patch(kt("session/ui/TabsPopup.kt"),
+      "import mozilla.components.browser.state.selector.privateTabs\n", "", "TabsPopup import")
+patch(kt("session/ui/TabsPopup.kt"),
+      "tabList = components.store.state.privateTabs,", "tabList = components.store.state.tabs,", "TabsPopup 全部标签")
+# 8. 历史委托照正式版 Core.kt：DefaultSettings.historyTrackingDelegate = HistoryDelegate(lazyHistoryStorage)。
+patch(kt("Components.kt"),
+      "import mozilla.components.browser.storage.sync.PlacesBookmarksStorage\n",
+      "import mozilla.components.browser.storage.sync.PlacesBookmarksStorage\n"
+      "import mozilla.components.browser.storage.sync.PlacesHistoryStorage\n"
+      "import mozilla.components.feature.session.HistoryDelegate\n", "历史委托 imports")
+patch(kt("Components.kt"),
+      "    val bookmarksStorage by lazy { PlacesBookmarksStorage(context) }\n",
+      "    val bookmarksStorage by lazy { PlacesBookmarksStorage(context) }\n"
+      "    val lazyHistoryStorage = lazy { PlacesHistoryStorage(context) }\n", "历史存储")
+patch(kt("Components.kt"),
+      "        DefaultSettings(\n            requestInterceptor = AppContentInterceptor(context),",
+      "        DefaultSettings(\n            historyTrackingDelegate = HistoryDelegate(lazyHistoryStorage),\n"
+      "            requestInterceptor = AppContentInterceptor(context),", "历史委托接线")
+print("普通模式闪退修复补丁完成")
