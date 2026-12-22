@@ -494,8 +494,9 @@ patch(
     _browser_menu,
     "        val isShortcut = appState.topSites.any { it.url == url }\n",
     "        val isShortcut = appState.topSites.any { it.url == url }\n"
-    "        val canBookmark = url != null && EllaBookmarkStorage.sanitizeUrl(url) != null\n"
-    "        val isBookmarked = canBookmark && url != null && isBookmarked(url)\n",
+    "        val bookmarkUrl = url?.takeIf { EllaBookmarkStorage.sanitizeUrl(it) != null }\n"
+    "        val canBookmark = bookmarkUrl != null\n"
+    "        val isBookmarked = bookmarkUrl?.let { isBookmarked(it) } ?: false\n",
     "BrowserMenu 书签状态计算",
 )
 patch(
