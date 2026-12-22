@@ -917,8 +917,8 @@ patch(
 #     固有尺寸 108dp 且带深色方形背景层，按钮按固有尺寸撑开就是真机上
 #     巨大黑方块。改从官方前景矢量（透明底）生成 26dp drawable（阶段5
 #     定版尺寸，直接改生成源头、不在 stage5 二次覆盖）：狐狸本体只占
-#     108 画布中央约一半，group 以中心为轴放大 1.7 倍填满，视觉约
-#     22dp。edit end（编辑态）/ page action（显示态）都在搜索框内右侧。
+#     108 画布中央约一半，group 以中心为轴放大 2.0 倍填满，视觉约
+#     26dp，与首页 G 视觉一致（22dp 真机看着比 G 小很多）。edit end（编辑态）/ page action（显示态）都在搜索框内右侧。
 _foreground = FOCUS / "app/src/main/res/drawable/ic_launcher_foreground.xml"
 _fox = _foreground.read_text()
 assert _fox.count('android:width="108dp"') == 1, "前景矢量宽度锚点异常"
@@ -934,8 +934,8 @@ _fox = (
     + '  <group\n'
     + '      android:pivotX="54"\n'
     + '      android:pivotY="54"\n'
-    + '      android:scaleX="1.7"\n'
-    + '      android:scaleY="1.7">\n'
+    + '      android:scaleX="2.0"\n'
+    + '      android:scaleY="2.0">\n'
     + _fox_body.replace("</vector>", "  </group>\n</vector>")
 )
 _fox_out = FOCUS / "app/src/main/res/drawable/ella_fox_toolbar.xml"
