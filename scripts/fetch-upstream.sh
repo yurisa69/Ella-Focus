@@ -99,15 +99,23 @@ echo "阶段3扩展补丁已应用"
 python3 "$ROOT/patches/ella-stage4.py"
 echo "阶段4补丁已应用"
 
-# 补丁7：阶段5 谷歌图标/狐狸26/圆形标签/圆角/书签管理
-mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/bookmarks
-cp "$ROOT"/patches/ella-src/org/mozilla/focus/bookmarks/*.kt \
-  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/bookmarks/
+# 补丁7：阶段5 谷歌图标/狐狸26/圆形标签/圆角/不自动聚焦
 mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/tabs
 cp "$ROOT"/patches/ella-src/org/mozilla/focus/tabs/*.kt \
   mobile/android/focus-android/app/src/main/java/org/mozilla/focus/tabs/
 python3 "$ROOT/patches/ella-stage5.py"
 echo "阶段5补丁已应用"
+
+# 补丁8：阶段6 正版书签（官方 Places 存储 + 正式版界面适配 + 官方导入）
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/bookmarks
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/bookmarks/*.kt \
+  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/bookmarks/
+python3 "$ROOT/patches/ella-stage6.py"
+echo "阶段6补丁已应用"
+
+# 补丁9：阶段7 深黑主题档（正式版 OLED/Darkest，保留原深浅三档）
+python3 "$ROOT/patches/ella-stage7.py"
+echo "阶段7补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。
 # 上游 release 默认借 signingConfigs.debug（官方包由外部服务签名），
