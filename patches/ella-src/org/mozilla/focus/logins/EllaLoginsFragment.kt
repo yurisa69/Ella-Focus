@@ -3,6 +3,8 @@ package org.mozilla.focus.logins
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,10 +67,23 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
         LaunchedEffect(tick) {
             logins = runCatching { requireComponents.passwordsStorage.list() }.getOrDefault(emptyList())
         }
+        val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) lifecycleScope.launch {
+                val text = runCatching { requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull()
+                var count = 0
+                text?.lines()?.drop(1)?.forEach { line ->
+                    val cols = parseCsv(line)
+                    if (cols.size >= 4 && cols[1].isNotBlank() && cols[3].isNotEmpty()) {
+                        runCatching { requireComponents.passwordsStorage.add(LoginEntry(cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
+                    }
+                }
+                Toast.makeText(requireContext(), "已导入 $count 条密码", Toast.LENGTH_LONG).show(); tick++
+            }
+        }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("已保存的密码", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = { adding = true }) { Text("添加") }
+                Row { Button(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) }) { Text("导入") }; Spacer(Modifier.width(8.dp)); Button(onClick = { adding = true }) { Text("添加") } }
             }
             if (logins.isEmpty()) Text("暂无已保存的密码", Modifier.padding(16.dp))
             LazyColumn {
@@ -102,6 +117,15 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
         }
     }
 
+    private fun parseCsv(line: String): List<String> {
+        val out = mutableListOf<String>(); val cur = StringBuilder(); var quoted = false; var i = 0
+        while (i < line.length) { val c = line[i]
+            when { c == '"' && quoted && i + 1 < line.length && line[i+1] == '"' -> { cur.append('"'); i++ }
+                c == '"' -> quoted = !quoted
+                c == ',' && !quoted -> { out.add(cur.toString()); cur.clear() }
+                else -> cur.append(c) }; i++ }
+        out.add(cur.toString()); return out
+    }
     @Composable
     private fun LoginDialog(login: Login?, onDismiss: () -> Unit, onDelete: (() -> Unit)? = null,
                             onSave: (String, String, String) -> Unit) {
