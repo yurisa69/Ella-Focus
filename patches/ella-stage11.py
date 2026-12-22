@@ -46,6 +46,9 @@ patch(
             },
             onUpdatePermissionRequest = components.addonUpdater::onUpdatePermissionRequest,
         )
+    }""",
+    """            onUpdatePermissionRequest = components.addonUpdater::onUpdatePermissionRequest,
+        )
         EllaPageColorSync.initialize(this, components.store)
     }""",
     "FocusApplication initialize page color extension",
