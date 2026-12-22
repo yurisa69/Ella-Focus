@@ -77,8 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
-import mozilla.components.browser.icons.compose.Placeholder
-import mozilla.components.browser.icons.compose.WithIcon
+import androidx.compose.ui.graphics.asImageBitmap
+import mozilla.components.browser.icons.IconRequest
 import org.mozilla.focus.ext.requireComponents
 import org.mozilla.focus.ext.settings
 import java.net.URI
@@ -1419,23 +1419,34 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         val url = node.url.orEmpty()
                         if (url.isNotBlank()) {
                             // 官方图标组件自动获取网站头像并缓存，一键清除不清
-                            requireComponents.icons.LoadableImage(url = url) {
-                                Placeholder {
-                                    Text(
-                                        text =
-                                            friendlyTitle(node).firstOrNull()?.uppercase() ?: "?",
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                WithIcon { icon ->
-                                    Image(
-                                        painter = icon.painter,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(28.dp).clip(CircleShape),
-                                    )
-                                }
+                            var favicon by remember(url) {
+                                mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+                            }
+                            LaunchedEffect(url) {
+                                favicon =
+                                    runCatching {
+                                            requireComponents.icons
+                                                .loadIcon(IconRequest(url, isPrivate = true))
+                                                .await()
+                                                .bitmap
+                                                .asImageBitmap()
+                                        }
+                                        .getOrNull()
+                            }
+                            val bitmap = favicon
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp).clip(CircleShape),
+                                )
+                            } else {
+                                Text(
+                                    text = friendlyTitle(node).firstOrNull()?.uppercase() ?: "?",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         } else {
                             Text(
