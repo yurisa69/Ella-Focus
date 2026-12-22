@@ -18,7 +18,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -58,35 +57,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.lifecycle.lifecycleScope
+import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mozilla.appservices.places.BookmarkRoot
+import mozilla.components.browser.storage.sync.PlacesBookmarksStorage
+import mozilla.components.concept.fileimporter.FileImporter
+import mozilla.components.concept.fileparser.FileParser
+import mozilla.components.concept.storage.BookmarkInfo
+import mozilla.components.concept.storage.BookmarkNode
+import mozilla.components.concept.storage.BookmarkNodeType
+import mozilla.components.lib.bookmark.parser.jsoup.jsoupParser
+import mozilla.components.lib.bookmarks.file.htmlImporter
 import org.mozilla.focus.ext.components
 import org.mozilla.focus.settings.BaseComposeFragment
 import org.mozilla.focus.state.AppAction
 
 /**
- * Ella 书签页：文件夹树导航、全局搜索、多选批量、六种排序、手动拖动排序、
- * HTML 导入 / 导出。文案硬编码中文（与扩展页用资源不同，这里不新增字符串资源，
- * 标题走基类 titleText）。
- *
- * 数据层是同步 API，全部在 IO 调度调用；书签独立存本地数据库，
- * 一键清除浏览数据不会删书签（副标题已向用户写清）。
+ * Ella 书签页：数据层是官方 Places（[PlacesBookmarksStorage]，与 Firefox
+ * 正式版同一套），界面结构照正式版书签页适配 Focus 导航与主题：
+ * 文件夹树导航（含桌面书签根）、搜索、五种排序、多选批量移动/删除/分享、
+ * 新增/编辑书签与文件夹、选择文件夹、打开全部、官方 HTML 导入、
+ * 自写 HTML 导出（读官方树）。同步、遥测、私密锁不接入：书签只存本机，
+ * 一键清除浏览数据不清书签（页内与设置副标题均已写清）。
+ * 旧自写书签数据不迁移，本页从 Places 空库开始。
  */
 class EllaBookmarksFragment : BaseComposeFragment() {
 
@@ -94,14 +97,24 @@ class EllaBookmarksFragment : BaseComposeFragment() {
 
     private val snackbarHostState = SnackbarHostState()
 
-    // 导航 / 选择 / 搜索状态放 Fragment 字段，系统返回键回调与 Compose 共用。
-    private var currentFolderId by mutableStateOf(EllaBookmarkStorage.ROOT_ID)
+    private data class Crumb(val guid: String, val title: String)
+
+    private enum class Sort(val label: String) {
+        CUSTOM("自定义顺序"),
+        NEWEST("最新添加"),
+        OLDEST("最早添加"),
+        A_TO_Z("标题 A 到 Z"),
+        Z_TO_A("标题 Z 到 A"),
+    }
+
+    private var path by mutableStateOf(listOf(Crumb(BookmarkRoot.Mobile.id, "书签")))
     private var searchQuery by mutableStateOf("")
-    private var selection by mutableStateOf<Set<Long>>(emptySet())
-    private var sort by mutableStateOf(EllaBookmarkSort.MANUAL)
+    private var selection by mutableStateOf<Set<String>>(emptySet())
+    private var sort by mutableStateOf(Sort.CUSTOM)
     private var refreshTick by mutableStateOf(0)
-    private var importResult by mutableStateOf<EllaBookmarkImportResult?>(null)
-    private var importTargetName by mutableStateOf("全部书签")
+
+    private val currentGuid: String get() = path.last().guid
+    private val isDesktopVirtual: Boolean get() = currentGuid == DESKTOP_VIRTUAL_GUID
 
     private val exportLauncher =
         registerForActivityResult(
@@ -117,7 +130,6 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (handleInternalBack()) return
-                // 已在顶层且无选择 / 搜索：放行给系统（退出书签页）。
                 isEnabled = false
                 activity?.onBackPressedDispatcher?.onBackPressed()
                 isEnabled = true
@@ -130,19 +142,14 @@ class EllaBookmarksFragment : BaseComposeFragment() {
             requireContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(PREF_KEY_SORT, null)
-        sort =
-            EllaBookmarkSort.entries.firstOrNull { it.name == saved }
-                ?: EllaBookmarkSort.MANUAL
+        sort = Sort.entries.firstOrNull { it.name == saved } ?: Sort.CUSTOM
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        requireActivity()
-            .onBackPressedDispatcher
-            .addCallback(viewLifecycleOwner, backCallback)
+        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, backCallback)
     }
 
-    /** 返回 true 表示已在页内消费（退选择 / 退搜索 / 上一级文件夹）。 */
     private fun handleInternalBack(): Boolean =
         when {
             selection.isNotEmpty() -> {
@@ -153,20 +160,14 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                 searchQuery = ""
                 true
             }
-            currentFolderId != EllaBookmarkStorage.ROOT_ID -> {
-                // 上一级由面包屑路径推导，路径在 Content 加载后回写到 lastKnownPath。
-                val parent =
-                    lastKnownPath.dropLast(1).lastOrNull()?.id
-                        ?: EllaBookmarkStorage.ROOT_ID
-                currentFolderId = parent
+            path.size > 1 -> {
+                path = path.dropLast(1)
                 true
             }
             else -> false
         }
 
-    private var lastKnownPath: List<EllaBookmarkNode> = emptyList()
-
-    private fun storage(): EllaBookmarkStorage = requireContext().components.bookmarkStorage
+    private fun storage(): PlacesBookmarksStorage = requireContext().components.bookmarksStorage
 
     private fun refresh() {
         refreshTick++
@@ -176,28 +177,19 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
     }
 
-    /** IO 执行数据层操作，成功后刷新列表，失败 Toast 原因。 */
-    private fun runOp(
-        successMessage: String? = null,
-        block: (EllaBookmarkStorage) -> Unit,
-    ) {
+    /** 执行 Places 操作（内部自带读写调度），成功刷新，失败 Toast。 */
+    private fun runOp(successMessage: String? = null, block: suspend (PlacesBookmarksStorage) -> Unit) {
         lifecycleScope.launch {
-            val result =
-                withContext(Dispatchers.IO) {
-                    runCatching { block(storage()) }
-                }
-            result
+            runCatching { block(storage()) }
                 .onSuccess {
                     refresh()
                     if (successMessage != null) toast(successMessage)
                 }
-                .onFailure { error ->
-                    toast(error.message ?: "操作失败")
-                }
+                .onFailure { error -> toast(error.message ?: "操作失败") }
         }
     }
 
-    private fun applySort(newSort: EllaBookmarkSort) {
+    private fun applySort(newSort: Sort) {
         sort = newSort
         requireContext()
             .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -206,164 +198,234 @@ class EllaBookmarksFragment : BaseComposeFragment() {
             .apply()
     }
 
-    // ---- 打开书签 ----
+    private fun friendlyTitle(node: BookmarkNode): String =
+        when (node.guid) {
+            BookmarkRoot.Mobile.id -> "书签"
+            BookmarkRoot.Root.id -> "桌面书签"
+            BookmarkRoot.Menu.id -> "桌面书签菜单"
+            BookmarkRoot.Toolbar.id -> "桌面书签工具栏"
+            BookmarkRoot.Unfiled.id -> "其他桌面书签"
+            DESKTOP_VIRTUAL_GUID -> "桌面书签"
+            else -> node.title?.ifBlank { node.url ?: "未命名" } ?: node.url ?: "未命名"
+        }
 
-    private fun openBookmark(node: EllaBookmarkNode, newTab: Boolean) {
+    private fun isRoot(guid: String): Boolean =
+        enumValues<BookmarkRoot>().any { it.id == guid } || guid == DESKTOP_VIRTUAL_GUID
+
+    // ---- 打开 / 分享 / 复制 ----
+
+    private fun openBookmark(node: BookmarkNode, newTab: Boolean) {
         val url = node.url ?: return
-        lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { storage().markOpened(node.id) }
-        }
         val components = requireContext().components
-        if (newTab) {
-            val tabId =
-                components.tabsUseCases.addTab(
-                    url = url,
-                    selectTab = true,
-                    private = true,
-                )
-            components.appStore.dispatch(AppAction.OpenTab(tabId))
-            return
-        }
         val currentTabId = components.store.state.selectedTabId
-        if (currentTabId != null) {
+        if (!newTab && currentTabId != null) {
             components.sessionUseCases.loadUrl(url, currentTabId)
             components.appStore.dispatch(AppAction.OpenTab(currentTabId))
         } else {
             val tabId =
-                components.tabsUseCases.addTab(
-                    url = url,
-                    selectTab = true,
-                    private = true,
-                )
+                components.tabsUseCases.addTab(url = url, selectTab = true, private = true)
             components.appStore.dispatch(AppAction.OpenTab(tabId))
         }
     }
 
-    private fun copyUrl(node: EllaBookmarkNode) {
+    private fun openAllInFolder(folder: BookmarkNode) {
+        lifecycleScope.launch {
+            val urls =
+                runCatching {
+                    storage().getTree(folder.guid, recursive = true).getOrNull()
+                        ?.let { collectUrls(it) }
+                        .orEmpty()
+                }.getOrDefault(emptyList())
+            if (urls.isEmpty()) {
+                toast("这个文件夹里没有书签")
+                return@launch
+            }
+            val components = requireContext().components
+            var lastTabId: String? = null
+            for (url in urls) {
+                lastTabId =
+                    components.tabsUseCases.addTab(url = url, selectTab = false, private = true)
+            }
+            lastTabId?.let { components.appStore.dispatch(AppAction.OpenTab(it)) }
+            toast("已打开 ${urls.size} 个书签")
+        }
+    }
+
+    private fun collectUrls(node: BookmarkNode): List<String> =
+        buildList {
+            if (node.type == BookmarkNodeType.ITEM) node.url?.let { add(it) }
+            node.children.orEmpty().forEach { addAll(collectUrls(it)) }
+        }
+
+    private fun copyUrl(node: BookmarkNode) {
         val url = node.url ?: return
         val clipboard =
-            requireContext().getSystemService(Context.CLIPBOARD_SERVICE)
-                as ClipboardManager
+            requireContext().getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("书签网址", url))
         toast("网址已复制")
     }
 
-    private fun shareBookmark(node: EllaBookmarkNode) {
-        val url = node.url ?: return
+    private fun shareBookmarks(nodes: List<BookmarkNode>) {
+        val items = nodes.filter { it.type == BookmarkNodeType.ITEM && it.url != null }
+        if (items.isEmpty()) return
+        val text =
+            items.joinToString("\n\n") { node ->
+                listOfNotNull(node.title?.ifBlank { null }, node.url).joinToString("\n")
+            }
         val intent =
             Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, node.title)
-                putExtra(Intent.EXTRA_TEXT, url)
+                putExtra(Intent.EXTRA_SUBJECT, items.first().title ?: "书签")
+                putExtra(Intent.EXTRA_TEXT, text)
             }
         startActivity(Intent.createChooser(intent, "分享书签"))
     }
 
     // ---- 删除与撤销 ----
 
-    /**
-     * 删除一组节点（含子树）并弹 Snackbar 撤销。删除前在 IO 里快照整棵子树，
-     * 撤销时按父先子后重建（新 id，原位置尽量还原）。
-     */
-    private fun deleteWithUndo(ids: List<Long>, label: String) {
+    /** 删除前递归快照，撤销时按原父文件夹与顺序重建（新 guid）。 */
+    private fun deleteWithUndo(nodes: List<BookmarkNode>) {
+        val targets = nodes.filterNot { isRoot(it.guid) }
+        if (targets.isEmpty()) return
         lifecycleScope.launch {
             val snapshot =
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val store = storage()
-                        val all = store.getAllNodes()
-                        val byId = all.associateBy { it.id }
-                        val childrenByParent = all.groupBy { it.parentId }
-                        val collected = mutableListOf<EllaBookmarkNode>()
-                        val stack = ids.toMutableList()
-                        val seen = mutableSetOf<Long>()
-                        while (stack.isNotEmpty()) {
-                            val id = stack.removeAt(stack.lastIndex)
-                            if (!seen.add(id)) continue
-                            val node = byId[id] ?: continue
-                            if (node.id == EllaBookmarkStorage.ROOT_ID) continue
-                            collected.add(node)
-                            childrenByParent[id]?.forEach { stack.add(it.id) }
+                runCatching {
+                    val store = storage()
+                    val trees =
+                        targets.mapNotNull { node ->
+                            store.getTree(node.guid, recursive = true).getOrNull() ?: node
                         }
-                        val deleted = store.deleteNodes(ids)
-                        Pair(collected, deleted)
+                    var deleted = 0
+                    for (node in targets) {
+                        if (store.deleteNode(node.guid).getOrDefault(false)) deleted++
                     }
+                    trees to deleted
                 }
             snapshot
-                .onSuccess { (nodes, deleted) ->
+                .onSuccess { (trees, deleted) ->
                     selection = emptySet()
                     refresh()
                     if (deleted == 0) return@onSuccess
                     val result =
                         snackbarHostState.showSnackbar(
-                            message = "已删除$label（共 $deleted 项）",
+                            message = "已删除 $deleted 项",
                             actionLabel = "撤销",
                             duration = SnackbarDuration.Long,
                         )
                     if (result == SnackbarResult.ActionPerformed) {
-                        restoreSnapshot(nodes)
+                        runOp(successMessage = "已恢复") { store ->
+                            for (tree in trees) restoreTree(store, tree)
+                        }
                     }
                 }
                 .onFailure { error -> toast(error.message ?: "删除失败") }
         }
     }
 
-    private fun restoreSnapshot(nodes: List<EllaBookmarkNode>) {
-        runOp(successMessage = "已恢复") { store ->
-            val idMap = mutableMapOf<Long, Long>()
-            // 父节点先于子节点：按路径深度排序（用 parentId 链估算）。
-            val byId = nodes.associateBy { it.id }
-            fun depth(node: EllaBookmarkNode): Int {
-                var count = 0
-                var current = node
-                val seen = mutableSetOf<Long>()
-                while (seen.add(current.id)) {
-                    val parentId = current.parentId ?: break
-                    val parent = byId[parentId] ?: break
-                    count++
-                    current = parent
-                }
-                return count
+    private suspend fun restoreTree(store: PlacesBookmarksStorage, node: BookmarkNode) {
+        val parentGuid =
+            node.parentGuid?.takeIf { store.getBookmark(it).getOrNull() != null }
+                ?: BookmarkRoot.Mobile.id
+        restoreNode(store, node, parentGuid)
+    }
+
+    private suspend fun restoreNode(
+        store: PlacesBookmarksStorage,
+        node: BookmarkNode,
+        parentGuid: String,
+    ) {
+        when (node.type) {
+            BookmarkNodeType.FOLDER -> {
+                val guid =
+                    store.addFolder(parentGuid, node.title.orEmpty(), node.position).getOrThrow()
+                node.children.orEmpty()
+                    .sortedWith(compareBy({ it.position ?: UInt.MAX_VALUE }, { it.dateAdded }))
+                    .forEach { restoreNode(store, it, guid) }
             }
-            val ordered =
-                nodes.sortedWith(compareBy({ depth(it) }, { it.position }, { it.id }))
-            for (node in ordered) {
-                val parentId =
-                    node.parentId?.let { idMap[it] ?: it }
-                        ?.takeIf { store.getNode(it)?.isFolder == true }
-                        ?: EllaBookmarkStorage.ROOT_ID
-                val newId =
-                    if (node.isFolder) {
-                        store.createFolder(parentId, node.title)
-                    } else {
-                        store.addBookmark(parentId, node.title, node.url.orEmpty())
-                    }
-                idMap[node.id] = newId
-                runCatching { store.moveNode(newId, parentId, node.position) }
+            BookmarkNodeType.ITEM -> {
+                val url = node.url ?: return
+                store.addItem(parentGuid, url, node.title.orEmpty(), node.position).getOrThrow()
+            }
+            BookmarkNodeType.SEPARATOR -> {
+                store.addSeparator(parentGuid, node.position).getOrThrow()
             }
         }
     }
 
-    // ---- 导入 / 导出 / 清空 ----
+    // ---- 导入（官方）/ 导出（自写生成器读官方树）/ 清空 ----
 
     private fun startExport() {
-        val date =
-            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         exportLauncher.launch("ella-bookmarks-$date.html")
     }
 
     private fun exportTo(uri: Uri) {
         lifecycleScope.launch {
             val result =
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val html = EllaBookmarksHtml.export(storage())
-                        val stream =
+                runCatching {
+                    val store = storage()
+                    val roots =
+                        listOf(
+                            BookmarkRoot.Mobile,
+                            BookmarkRoot.Menu,
+                            BookmarkRoot.Toolbar,
+                            BookmarkRoot.Unfiled,
+                        ).mapNotNull { root ->
+                            store.getTree(root.id, recursive = true).getOrNull()
+                                ?.takeIf { it.children.orEmpty().isNotEmpty() }
+                                ?.let { node ->
+                                    if (root == BookmarkRoot.Mobile) {
+                                        node
+                                    } else {
+                                        // 桌面各根作为同名文件夹写出，层级不丢。
+                                        BookmarkNode(
+                                            type = BookmarkNodeType.FOLDER,
+                                            guid = node.guid,
+                                            parentGuid = BookmarkRoot.Mobile.id,
+                                            position = null,
+                                            title = friendlyTitle(node),
+                                            url = null,
+                                            dateAdded = node.dateAdded,
+                                            lastModified = node.lastModified,
+                                            children = node.children,
+                                        )
+                                    }
+                                }
+                        }
+                    val exportRoots =
+                        if (roots.size <= 1) {
+                            roots
+                        } else {
+                            listOf(
+                                BookmarkNode(
+                                    type = BookmarkNodeType.FOLDER,
+                                    guid = BookmarkRoot.Mobile.id,
+                                    parentGuid = null,
+                                    position = null,
+                                    title = "书签",
+                                    url = null,
+                                    dateAdded = 0,
+                                    lastModified = 0,
+                                    children = roots.flatMap { root ->
+                                        if (root.guid == BookmarkRoot.Mobile.id) {
+                                            root.children.orEmpty()
+                                        } else {
+                                            listOf(root)
+                                        }
+                                    },
+                                ),
+                            )
+                        }
+                    val (html, counts) = EllaBookmarksHtmlExport.export(exportRoots)
+                    val stream =
+                        withContext(Dispatchers.IO) {
                             requireContext().contentResolver.openOutputStream(uri, "wt")
                                 ?: error("无法打开导出文件")
+                        }
+                    withContext(Dispatchers.IO) {
                         stream.use { it.write(html.toByteArray(Charsets.UTF_8)) }
-                        storage().counts()
                     }
+                    counts
                 }
             result
                 .onSuccess { counts ->
@@ -374,29 +436,27 @@ class EllaBookmarksFragment : BaseComposeFragment() {
     }
 
     private fun startImport() {
-        importTargetName =
-            lastKnownPath.lastOrNull()?.title ?: "全部书签"
         importLauncher.launch(arrayOf("*/*"))
     }
 
+    /** 官方导入：jsoup 解析 Netscape HTML，整棵树插入当前文件夹下。 */
     private fun importFrom(uri: Uri) {
-        val targetId = currentFolderId
+        val parentGuid =
+            if (isDesktopVirtual) BookmarkRoot.Mobile.id else currentGuid
         lifecycleScope.launch {
             val result =
-                withContext(Dispatchers.IO) {
-                    runCatching {
-                        val stream =
-                            requireContext().contentResolver.openInputStream(uri)
-                                ?: error("无法打开导入文件")
-                        stream.use {
-                            EllaBookmarksHtml.import(storage(), it, targetId)
-                        }
-                    }
+                runCatching {
+                    FileImporter.htmlImporter(
+                        context = requireContext(),
+                        parentGuid = parentGuid,
+                        parser = FileParser.jsoupParser(rootFolderName = "导入的书签"),
+                        inserter = storage(),
+                    ).importFromUri(uri).getOrThrow()
                 }
             result
-                .onSuccess { import ->
+                .onSuccess { imported ->
                     refresh()
-                    importResult = import
+                    toast("已导入 ${imported.count} 个书签到「导入的书签」文件夹")
                 }
                 .onFailure { error ->
                     toast("导入失败：${error.message ?: "文件格式不支持"}")
@@ -404,73 +464,190 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         }
     }
 
-    private fun undoImport(batchId: Long) {
-        importResult = null
-        runOp(successMessage = "已撤销导入") { store ->
-            store.undoImport(batchId)
+    private fun clearAll() {
+        runOp(successMessage = "已清空全部书签") { store ->
+            for (root in listOf(
+                BookmarkRoot.Mobile,
+                BookmarkRoot.Menu,
+                BookmarkRoot.Toolbar,
+                BookmarkRoot.Unfiled,
+            )) {
+                val tree = store.getTree(root.id, recursive = false).getOrNull()
+                tree?.children.orEmpty().forEach { child ->
+                    store.deleteNode(child.guid)
+                }
+            }
+            path = listOf(Crumb(BookmarkRoot.Mobile.id, "书签"))
+            selection = emptySet()
         }
+    }
+
+    // ---- 数据加载 ----
+
+    private data class UiData(
+        val children: List<BookmarkNode>,
+        val childCounts: Map<String, Int>,
+        val searchResults: List<BookmarkNode>,
+        val totalCount: Int,
+        val desktopCount: Int,
+    )
+
+    private suspend fun loadData(guid: String, query: String, currentSort: Sort): UiData {
+        val store = storage()
+        val desktopCount =
+            store.countBookmarksInTrees(
+                listOf(BookmarkRoot.Menu.id, BookmarkRoot.Toolbar.id, BookmarkRoot.Unfiled.id),
+            ).toInt()
+        val totalCount =
+            store.countBookmarksInTrees(listOf(BookmarkRoot.Mobile.id)).toInt() + desktopCount
+
+        val children: List<BookmarkNode> =
+            if (guid == DESKTOP_VIRTUAL_GUID) {
+                listOf(BookmarkRoot.Menu, BookmarkRoot.Toolbar, BookmarkRoot.Unfiled)
+                    .mapNotNull { store.getTree(it.id, recursive = false).getOrNull() }
+            } else {
+                val tree = store.getTree(guid, recursive = false).getOrNull()
+                val nodes = tree?.children.orEmpty().toMutableList()
+                if (guid == BookmarkRoot.Mobile.id && desktopCount > 0) {
+                    nodes.add(
+                        0,
+                        BookmarkNode(
+                            type = BookmarkNodeType.FOLDER,
+                            guid = DESKTOP_VIRTUAL_GUID,
+                            parentGuid = BookmarkRoot.Mobile.id,
+                            position = null,
+                            title = "桌面书签",
+                            url = null,
+                            dateAdded = 0,
+                            lastModified = 0,
+                            children = null,
+                        ),
+                    )
+                }
+                nodes
+            }
+
+        val sorted = sortNodes(children, currentSort, keepDesktopFirst = guid == BookmarkRoot.Mobile.id)
+        val folderGuids =
+            sorted.filter { it.type == BookmarkNodeType.FOLDER && it.guid != DESKTOP_VIRTUAL_GUID }
+                .map { it.guid }
+        val childCounts =
+            folderGuids.associateWith { folderGuid ->
+                store.countBookmarksInTrees(listOf(folderGuid)).toInt()
+            } + (DESKTOP_VIRTUAL_GUID to desktopCount)
+
+        val searchResults =
+            if (query.isBlank()) {
+                emptyList()
+            } else {
+                store.searchBookmarks(query.trim(), SEARCH_LIMIT).getOrDefault(emptyList())
+            }
+        return UiData(sorted, childCounts, searchResults, totalCount, desktopCount)
+    }
+
+    private fun sortNodes(
+        nodes: List<BookmarkNode>,
+        currentSort: Sort,
+        keepDesktopFirst: Boolean,
+    ): List<BookmarkNode> {
+        val desktop = nodes.filter { it.guid == DESKTOP_VIRTUAL_GUID }
+        val rest = nodes.filterNot { it.guid == DESKTOP_VIRTUAL_GUID }
+        val sorted =
+            when (currentSort) {
+                Sort.CUSTOM ->
+                    rest.sortedWith(
+                        compareBy({ it.position ?: UInt.MAX_VALUE }, { it.dateAdded }),
+                    )
+                Sort.NEWEST -> rest.sortedByDescending { it.dateAdded }
+                Sort.OLDEST -> rest.sortedBy { it.dateAdded }
+                Sort.A_TO_Z -> rest.sortedBy { friendlyTitle(it).lowercase() }
+                Sort.Z_TO_A -> rest.sortedByDescending { friendlyTitle(it).lowercase() }
+            }
+        return if (keepDesktopFirst) desktop + sorted else sorted
+    }
+
+    /** 文件夹选择列表：官方根下全部文件夹（深度缩进），排除被移动子树。 */
+    private data class FolderChoice(val guid: String, val title: String, val depth: Int)
+
+    private suspend fun loadFolderChoices(excludeGuids: Set<String>): List<FolderChoice> {
+        val store = storage()
+        val choices = mutableListOf<FolderChoice>()
+        suspend fun walk(guid: String, depth: Int) {
+            if (guid in excludeGuids) return
+            val node = store.getTree(guid, recursive = false).getOrNull() ?: return
+            choices.add(FolderChoice(guid, friendlyTitle(node), depth))
+            node.children.orEmpty()
+                .filter { it.type == BookmarkNodeType.FOLDER }
+                .sortedWith(compareBy({ it.position ?: UInt.MAX_VALUE }, { it.dateAdded }))
+                .forEach { walk(it.guid, depth + 1) }
+        }
+        walk(BookmarkRoot.Mobile.id, 0)
+        for (root in listOf(BookmarkRoot.Menu, BookmarkRoot.Toolbar, BookmarkRoot.Unfiled)) {
+            val count = store.countBookmarksInTrees(listOf(root.id)).toInt()
+            val tree = store.getTree(root.id, recursive = false).getOrNull()
+            if (count > 0 || tree?.children.orEmpty().isNotEmpty()) {
+                walk(root.id, 0)
+            }
+        }
+        return choices
+    }
+
+    private fun sanitizeUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val withScheme =
+            if (trimmed.contains("://")) trimmed else "https://$trimmed"
+        return runCatching {
+            val uri = URI(withScheme)
+            require(uri.scheme == "http" || uri.scheme == "https")
+            require(!uri.host.isNullOrBlank())
+            withScheme
+        }.getOrNull()
     }
 
     // ---- 界面 ----
 
-    private data class UiData(
-        val children: List<EllaBookmarkNode>,
-        val childCounts: Map<Long, Int>,
-        val path: List<EllaBookmarkNode>,
-        val counts: EllaBookmarkCounts,
-        val folders: List<EllaFolderChoice>,
-        val searchResults: List<EllaBookmarkNode>,
-        val searchPaths: Map<Long, String>,
-        val allNodes: List<EllaBookmarkNode>,
-        val currentFolderMissing: Boolean,
-    )
-
     private sealed interface EditTarget {
-        data class AddBookmark(val parentId: Long) : EditTarget
-        data class EditBookmark(val node: EllaBookmarkNode) : EditTarget
-        data class AddFolder(val parentId: Long) : EditTarget
-        data class RenameFolder(val node: EllaBookmarkNode) : EditTarget
+        data class AddBookmark(val parentGuid: String) : EditTarget
+        data class EditBookmark(val node: BookmarkNode) : EditTarget
+        data class AddFolder(val parentGuid: String) : EditTarget
+        data class EditFolder(val node: BookmarkNode) : EditTarget
     }
 
     @Composable
     override fun Content() {
         var data by remember { mutableStateOf<UiData?>(null) }
         var editTarget by remember { mutableStateOf<EditTarget?>(null) }
-        var editFolderId by remember { mutableStateOf(EllaBookmarkStorage.ROOT_ID) }
-        var pickingForEdit by remember { mutableStateOf(false) }
-        var moveTargets by remember { mutableStateOf<List<EllaBookmarkNode>?>(null) }
-        var deleteConfirm by remember { mutableStateOf<List<EllaBookmarkNode>?>(null) }
+        var moveTargets by remember { mutableStateOf<List<BookmarkNode>?>(null) }
+        var deleteConfirm by remember { mutableStateOf<List<BookmarkNode>?>(null) }
         var clearStep by remember { mutableStateOf(0) }
 
-        LaunchedEffect(currentFolderId, sort, searchQuery, refreshTick) {
-            val folderId = currentFolderId
-            val query = searchQuery
-            val currentSort = sort
+        LaunchedEffect(path, searchQuery, sort, refreshTick) {
             val loaded =
-                withContext(Dispatchers.IO) {
-                    runCatching { loadData(folderId, query, currentSort) }.getOrNull()
-                }
-            if (loaded != null) {
-                data = loaded
-                lastKnownPath = loaded.path
-                if (loaded.currentFolderMissing) {
-                    currentFolderId = EllaBookmarkStorage.ROOT_ID
-                }
-            }
+                runCatching { loadData(currentGuid, searchQuery, sort) }.getOrNull()
+            if (loaded != null) data = loaded
         }
 
         val ui = data
+        val visible =
+            if (searchQuery.isNotBlank()) ui?.searchResults.orEmpty() else ui?.children.orEmpty()
+
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Header(
-                    counts = ui?.counts,
+                    totalCount = ui?.totalCount,
                     onSortSelected = { applySort(it) },
                     onAddBookmark = {
-                        editFolderId = currentFolderId
-                        editTarget = EditTarget.AddBookmark(currentFolderId)
+                        editTarget =
+                            EditTarget.AddBookmark(
+                                if (isDesktopVirtual) BookmarkRoot.Mobile.id else currentGuid,
+                            )
                     },
                     onAddFolder = {
-                        editTarget = EditTarget.AddFolder(currentFolderId)
+                        editTarget =
+                            EditTarget.AddFolder(
+                                if (isDesktopVirtual) BookmarkRoot.Mobile.id else currentGuid,
+                            )
                     },
                     onImport = { startImport() },
                     onExport = { startExport() },
@@ -479,648 +656,349 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                 if (selection.isNotEmpty()) {
                     SelectionBar(
                         selectedCount = selection.size,
-                        visibleNodes = visibleNodes(ui),
                         onSelectAll = {
-                            selection = visibleNodes(ui).map { it.id }.toSet()
+                            selection =
+                                visible.filterNot { isRoot(it.guid) }.map { it.guid }.toSet()
                         },
                         onMove = {
-                            moveTargets =
-                                ui?.allNodes?.filter { it.id in selection }
+                            moveTargets = visible.filter { it.guid in selection }
+                        },
+                        onShare = {
+                            shareBookmarks(visible.filter { it.guid in selection })
                         },
                         onDelete = {
-                            deleteConfirm =
-                                ui?.allNodes?.filter { it.id in selection }
+                            deleteConfirm = visible.filter { it.guid in selection }
                         },
                         onCancel = { selection = emptySet() },
                     )
-                } else if (searchQuery.isEmpty()) {
+                } else if (searchQuery.isBlank()) {
                     Breadcrumb(
-                        path = ui?.path.orEmpty(),
-                        onNavigate = { folderId ->
+                        crumbs = path,
+                        onNavigate = { index ->
                             selection = emptySet()
-                            currentFolderId = folderId
+                            path = path.take(index + 1)
                         },
                     )
                 }
                 Box(modifier = Modifier.weight(1f)) {
-                when {
-                    ui == null -> {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("加载中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    when {
+                        ui == null -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "加载中…",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        visible.isEmpty() -> {
+                            EmptyState(
+                                searching = searchQuery.isNotBlank(),
+                                onImport = { startImport() },
+                                onAdd = {
+                                    editTarget =
+                                        EditTarget.AddBookmark(
+                                            if (isDesktopVirtual) {
+                                                BookmarkRoot.Mobile.id
+                                            } else {
+                                                currentGuid
+                                            },
+                                        )
+                                },
+                            )
+                        }
+                        else -> {
+                            NodeList(
+                                nodes = visible,
+                                childCounts = ui.childCounts,
+                                onOpenFolder = { node ->
+                                    selection = emptySet()
+                                    path = path + Crumb(node.guid, friendlyTitle(node))
+                                },
+                                onOpenBookmark = { node -> openBookmark(node, newTab = false) },
+                                onMenuAction = { node, action ->
+                                    when (action) {
+                                        MenuAction.OPEN_NEW_TAB -> openBookmark(node, newTab = true)
+                                        MenuAction.OPEN_ALL -> openAllInFolder(node)
+                                        MenuAction.EDIT ->
+                                            editTarget =
+                                                if (node.type == BookmarkNodeType.FOLDER) {
+                                                    EditTarget.EditFolder(node)
+                                                } else {
+                                                    EditTarget.EditBookmark(node)
+                                                }
+                                        MenuAction.MOVE -> moveTargets = listOf(node)
+                                        MenuAction.SHARE -> shareBookmarks(listOf(node))
+                                        MenuAction.COPY -> copyUrl(node)
+                                        MenuAction.DELETE -> deleteConfirm = listOf(node)
+                                        MenuAction.SELECT ->
+                                            selection = selection + node.guid
+                                    }
+                                },
+                            )
                         }
                     }
-                    searchQuery.isNotEmpty() && ui.searchResults.isEmpty() -> {
-                        EmptyState(
-                            title = "没有找到「$searchQuery」",
-                            subtitle = "换个关键词试试，标题和网址都能搜",
-                            showImport = false,
-                            onImport = {},
-                            onAdd = {},
-                        )
-                    }
-                    searchQuery.isEmpty() && ui.counts.total == 0 -> {
-                        EmptyState(
-                            title = "还没有书签",
-                            subtitle = "导入浏览器导出的书签文件，或手动添加第一个",
-                            showImport = true,
-                            onImport = { startImport() },
-                            onAdd = {
-                                editFolderId = EllaBookmarkStorage.ROOT_ID
-                                editTarget =
-                                    EditTarget.AddBookmark(EllaBookmarkStorage.ROOT_ID)
-                            },
-                        )
-                    }
-                    searchQuery.isEmpty() && ui.children.isEmpty() -> {
-                        EmptyState(
-                            title = "这个文件夹是空的",
-                            subtitle = "点右上角 ＋ 添加书签或子文件夹",
-                            showImport = false,
-                            onImport = {},
-                            onAdd = {},
-                        )
-                    }
-                    else -> {
-                        NodeList(
-                            nodes = visibleNodes(ui),
-                            ui = ui,
-                            searching = searchQuery.isNotEmpty(),
-                            onOpenFolder = { node ->
-                                searchQuery = ""
-                                selection = emptySet()
-                                currentFolderId = node.id
-                            },
-                            onOpenBookmark = { node -> openBookmark(node, false) },
-                            onMenuAction = { node, action ->
-                                handleMenuAction(
-                                    node = node,
-                                    action = action,
-                                    onEdit = {
-                                        editFolderId =
-                                            node.parentId
-                                                ?: EllaBookmarkStorage.ROOT_ID
-                                        editTarget = EditTarget.EditBookmark(node)
-                                    },
-                                    onRename = {
-                                        editTarget = EditTarget.RenameFolder(node)
-                                    },
-                                    onAddSubFolder = {
-                                        editTarget = EditTarget.AddFolder(node.id)
-                                    },
-                                    onMove = { moveTargets = listOf(node) },
-                                    onDelete = { deleteConfirm = listOf(node) },
-                                )
-                            },
-                        )
-                    }
                 }
-                }
+                Text(
+                    text = "书签只存本机，一键清除浏览数据不会删除书签",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier =
-                    Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
 
-        // ---- 对话框 ----
-        when (val target = editTarget) {
-            is EditTarget.AddBookmark -> {
-                EllaBookmarkEditDialog(
-                    title = "新增书签",
-                    initialTitle = "",
-                    initialUrl = "",
-                    folderName = folderNameOf(ui, editFolderId),
-                    onPickFolder = { pickingForEdit = true },
-                    onDismiss = { editTarget = null },
-                    onSave = { title, url ->
-                        editTarget = null
-                        runOp(successMessage = "书签已添加") { store ->
-                            store.addBookmark(editFolderId, title, url)
-                        }
-                    },
-                )
-            }
-            is EditTarget.EditBookmark -> {
-                EllaBookmarkEditDialog(
-                    title = "编辑书签",
-                    initialTitle = target.node.title,
-                    initialUrl = target.node.url.orEmpty(),
-                    folderName = folderNameOf(ui, editFolderId),
-                    onPickFolder = { pickingForEdit = true },
-                    onDismiss = { editTarget = null },
-                    onSave = { title, url ->
-                        editTarget = null
-                        val nodeId = target.node.id
-                        val parentId = target.node.parentId
-                        runOp(successMessage = "书签已保存") { store ->
-                            store.updateBookmark(nodeId, title, url)
-                            if (parentId != editFolderId) {
-                                store.moveNode(nodeId, editFolderId)
+        editTarget?.let { target ->
+            EditDialog(
+                target = target,
+                onDismiss = { editTarget = null },
+                onConfirm = { title, url, parentGuid ->
+                    editTarget = null
+                    when (target) {
+                        is EditTarget.AddBookmark ->
+                            runOp(successMessage = "已加入书签") { store ->
+                                val cleanUrl =
+                                    sanitizeUrl(url) ?: error("网址无效，只支持 http/https")
+                                store.addItem(parentGuid, cleanUrl, title, null).getOrThrow()
                             }
-                        }
-                    },
-                )
-            }
-            is EditTarget.AddFolder -> {
-                EllaFolderNameDialog(
-                    title = "新建文件夹",
-                    initialName = "",
-                    confirmLabel = "新建",
-                    onDismiss = { editTarget = null },
-                    onSave = { name ->
-                        editTarget = null
-                        runOp(successMessage = "文件夹已新建") { store ->
-                            store.createFolder(target.parentId, name)
-                        }
-                    },
-                )
-            }
-            is EditTarget.RenameFolder -> {
-                EllaFolderNameDialog(
-                    title = "重命名文件夹",
-                    initialName = target.node.title,
-                    confirmLabel = "保存",
-                    onDismiss = { editTarget = null },
-                    onSave = { name ->
-                        editTarget = null
-                        runOp(successMessage = "已重命名") { store ->
-                            store.renameNode(target.node.id, name)
-                        }
-                    },
-                )
-            }
-            null -> Unit
-        }
-
-        if (pickingForEdit && ui != null) {
-            EllaFolderPickerDialog(
-                title = "选择文件夹",
-                folders = ui.folders,
-                excludedIds = emptySet(),
-                initialSelectedId = editFolderId,
-                confirmLabel = "选择",
-                onDismiss = { pickingForEdit = false },
-                onPick = { folderId ->
-                    editFolderId = folderId
-                    pickingForEdit = false
-                },
-                onCreateFolder = { parentId, name ->
-                    pickingForEdit = false
-                    lifecycleScope.launch {
-                        val created =
-                            withContext(Dispatchers.IO) {
-                                runCatching { storage().createFolder(parentId, name) }
+                        is EditTarget.EditBookmark ->
+                            runOp(successMessage = "已保存") { store ->
+                                val cleanUrl =
+                                    sanitizeUrl(url) ?: error("网址无效，只支持 http/https")
+                                store.updateNode(
+                                    target.node.guid,
+                                    BookmarkInfo(
+                                        parentGuid = parentGuid,
+                                        position = null,
+                                        title = title,
+                                        url = cleanUrl,
+                                    ),
+                                ).getOrThrow()
                             }
-                        created
-                            .onSuccess { newId ->
-                                editFolderId = newId
-                                refresh()
+                        is EditTarget.AddFolder ->
+                            runOp(successMessage = "文件夹已创建") { store ->
+                                store.addFolder(parentGuid, title, null).getOrThrow()
                             }
-                            .onFailure { error ->
-                                toast(error.message ?: "新建文件夹失败")
+                        is EditTarget.EditFolder ->
+                            runOp(successMessage = "已保存") { store ->
+                                store.updateNode(
+                                    target.node.guid,
+                                    BookmarkInfo(
+                                        parentGuid = parentGuid,
+                                        position = null,
+                                        title = title,
+                                        url = null,
+                                    ),
+                                ).getOrThrow()
                             }
                     }
                 },
             )
         }
 
-        val moving = moveTargets
-        if (moving != null && ui != null) {
-            EllaFolderPickerDialog(
-                title =
-                    if (moving.size == 1) {
-                        "移动「${moving.first().title}」到"
-                    } else {
-                        "移动 ${moving.size} 项到"
-                    },
-                folders = ui.folders,
-                excludedIds = excludedFolderIds(ui, moving),
-                initialSelectedId =
-                    moving.firstOrNull()?.parentId ?: EllaBookmarkStorage.ROOT_ID,
-                confirmLabel = "移动到这里",
+        moveTargets?.let { targets ->
+            FolderPickerDialog(
+                title = "移动到",
+                excludeGuids = targets.map { it.guid }.toSet(),
                 onDismiss = { moveTargets = null },
-                onPick = { folderId ->
+                onPick = { parentGuid ->
                     moveTargets = null
-                    val ids = moving.map { it.id }
-                    selection = emptySet()
                     runOp(successMessage = "已移动") { store ->
-                        store.moveNodes(ids, folderId)
+                        for (node in targets) {
+                            if (node.parentGuid == parentGuid) continue
+                            store.updateNode(
+                                node.guid,
+                                BookmarkInfo(
+                                    parentGuid = parentGuid,
+                                    position = null,
+                                    title = null,
+                                    url = null,
+                                ),
+                            ).getOrThrow()
+                        }
                     }
-                },
-                onCreateFolder = { parentId, name ->
-                    moveTargets = null
-                    val ids = moving.map { it.id }
                     selection = emptySet()
-                    runOp(successMessage = "已移动到新文件夹") { store ->
-                        val newId = store.createFolder(parentId, name)
-                        store.moveNodes(ids, newId)
-                    }
                 },
             )
         }
 
-        val deleting = deleteConfirm
-        if (deleting != null && ui != null) {
-            val stats = subtreeStats(ui, deleting)
-            val single = deleting.singleOrNull()
-            when {
-                single != null && single.isBookmark -> {
-                    // 单个书签不弹确认，直接删并给撤销（菜单已走到这里时兜底）。
-                    LaunchedEffect(single.id) {
-                        deleteConfirm = null
-                        deleteWithUndo(listOf(single.id), "书签")
-                    }
-                }
-                else -> {
-                    EllaConfirmDialog(
-                        title =
-                            if (single != null) {
-                                "删除文件夹「${single.title}」？"
-                            } else {
-                                "删除选中的 ${deleting.size} 项？"
-                            },
-                        text =
-                            "将删除 ${stats.first} 个书签和 ${stats.second} 个文件夹" +
-                                "（含子文件夹里的内容），删除后可短暂撤销。",
-                        confirmLabel = "删除",
-                        onDismiss = { deleteConfirm = null },
-                        onConfirm = {
-                            deleteConfirm = null
-                            deleteWithUndo(
-                                deleting.map { it.id },
-                                if (single != null) "文件夹" else "所选项",
-                            )
+        deleteConfirm?.let { targets ->
+            AlertDialog(
+                onDismissRequest = { deleteConfirm = null },
+                title = { Text("删除书签") },
+                text = {
+                    Text(
+                        if (targets.size == 1) {
+                            "删除「${friendlyTitle(targets.first())}」？文件夹会连同里面的书签一起删除，删除后可撤销。"
+                        } else {
+                            "删除选中的 ${targets.size} 项？文件夹会连同里面的书签一起删除，删除后可撤销。"
                         },
                     )
-                }
-            }
-        }
-
-        if (clearStep == 1) {
-            EllaConfirmDialog(
-                title = "清空全部书签？",
-                text =
-                    "将删除全部 ${ui?.counts?.bookmarks ?: 0} 个书签和 " +
-                        "${ui?.counts?.folders ?: 0} 个文件夹。",
-                confirmLabel = "继续",
-                onDismiss = { clearStep = 0 },
-                onConfirm = { clearStep = 2 },
-            )
-        } else if (clearStep == 2) {
-            EllaConfirmDialog(
-                title = "再次确认清空",
-                text = "清空后无法恢复（除非你已导出备份）。确定要清空全部书签吗？",
-                confirmLabel = "清空全部",
-                onDismiss = { clearStep = 0 },
-                onConfirm = {
-                    clearStep = 0
-                    selection = emptySet()
-                    searchQuery = ""
-                    currentFolderId = EllaBookmarkStorage.ROOT_ID
-                    runOp(successMessage = "已清空全部书签") { store ->
-                        store.clearAll()
-                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            deleteConfirm = null
+                            deleteWithUndo(targets)
+                        },
+                    ) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleteConfirm = null }) { Text("取消") }
                 },
             )
         }
 
-        importResult?.let { result ->
-            EllaConfirmDialog(
-                title = "导入完成",
-                text =
-                    "导入到「$importTargetName」：新增 ${result.addedBookmarks} 个书签、" +
-                        "${result.addedFolders} 个文件夹；合并已有文件夹 " +
-                        "${result.reusedFolders} 个；重复跳过 " +
-                        "${result.duplicateBookmarks} 个；无效条目 " +
-                        "${result.invalidEntries} 个。",
-                confirmLabel = if (result.batchId != null) "撤销导入" else "知道了",
-                dismissLabel = "完成",
-                confirmIsDestructive = false,
-                onDismiss = { importResult = null },
-                onConfirm = {
-                    val batchId = result.batchId
-                    if (batchId != null) {
-                        undoImport(batchId)
-                    } else {
-                        importResult = null
+        if (clearStep > 0) {
+            AlertDialog(
+                onDismissRequest = { clearStep = 0 },
+                title = { Text("清空全部书签") },
+                text = {
+                    Text(
+                        if (clearStep == 1) {
+                            "清空全部书签和文件夹？这一步不能撤销，建议先导出备份。"
+                        } else {
+                            "再次确认：全部书签将被删除，无法恢复。"
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            if (clearStep == 1) {
+                                clearStep = 2
+                            } else {
+                                clearStep = 0
+                                clearAll()
+                            }
+                        },
+                    ) {
+                        Text(
+                            if (clearStep == 1) "继续" else "确认清空",
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
+                },
+                dismissButton = {
+                    TextButton(onClick = { clearStep = 0 }) { Text("取消") }
                 },
             )
         }
-    }
-
-    private fun visibleNodes(ui: UiData?): List<EllaBookmarkNode> =
-        when {
-            ui == null -> emptyList()
-            searchQuery.isNotEmpty() -> ui.searchResults
-            else -> ui.children
-        }
-
-    private fun folderNameOf(ui: UiData?, folderId: Long): String =
-        if (folderId == EllaBookmarkStorage.ROOT_ID) {
-            "全部书签（顶层）"
-        } else {
-            ui?.folders?.firstOrNull { it.id == folderId }?.path
-                ?: ui?.path?.lastOrNull { it.id == folderId }?.title
-                ?: "全部书签（顶层）"
-        }
-
-    /** 移动时不可选的文件夹：被移动文件夹自身与它的全部子文件夹。 */
-    private fun excludedFolderIds(
-        ui: UiData,
-        moving: List<EllaBookmarkNode>,
-    ): Set<Long> {
-        val childrenByParent = ui.allNodes.groupBy { it.parentId }
-        val excluded = mutableSetOf<Long>()
-        val stack = moving.filter { it.isFolder }.map { it.id }.toMutableList()
-        while (stack.isNotEmpty()) {
-            val id = stack.removeAt(stack.lastIndex)
-            if (!excluded.add(id)) continue
-            childrenByParent[id]
-                ?.filter { it.isFolder }
-                ?.forEach { stack.add(it.id) }
-        }
-        return excluded
-    }
-
-    /** 子树统计：书签数 to 文件夹数（含被选节点本身，父子同选只算一次）。 */
-    private fun subtreeStats(
-        ui: UiData,
-        roots: List<EllaBookmarkNode>,
-    ): Pair<Int, Int> {
-        val childrenByParent = ui.allNodes.groupBy { it.parentId }
-        val seen = mutableSetOf<Long>()
-        var bookmarks = 0
-        var folders = 0
-        val stack = roots.map { it.id }.toMutableList()
-        val byId = ui.allNodes.associateBy { it.id }
-        while (stack.isNotEmpty()) {
-            val id = stack.removeAt(stack.lastIndex)
-            if (!seen.add(id)) continue
-            val node = byId[id] ?: continue
-            if (node.isFolder) folders++ else bookmarks++
-            childrenByParent[id]?.forEach { stack.add(it.id) }
-        }
-        return bookmarks to folders
     }
 
     private enum class MenuAction {
-        OPEN,
         OPEN_NEW_TAB,
+        OPEN_ALL,
         EDIT,
-        RENAME,
-        ADD_SUB_FOLDER,
         MOVE,
-        COPY_URL,
         SHARE,
+        COPY,
         DELETE,
+        SELECT,
     }
-
-    private fun handleMenuAction(
-        node: EllaBookmarkNode,
-        action: MenuAction,
-        onEdit: () -> Unit,
-        onRename: () -> Unit,
-        onAddSubFolder: () -> Unit,
-        onMove: () -> Unit,
-        onDelete: () -> Unit,
-    ) {
-        when (action) {
-            MenuAction.OPEN ->
-                if (node.isFolder) {
-                    searchQuery = ""
-                    selection = emptySet()
-                    currentFolderId = node.id
-                } else {
-                    openBookmark(node, false)
-                }
-            MenuAction.OPEN_NEW_TAB -> openBookmark(node, true)
-            MenuAction.EDIT -> onEdit()
-            MenuAction.RENAME -> onRename()
-            MenuAction.ADD_SUB_FOLDER -> onAddSubFolder()
-            MenuAction.MOVE -> onMove()
-            MenuAction.COPY_URL -> copyUrl(node)
-            MenuAction.SHARE -> shareBookmark(node)
-            MenuAction.DELETE ->
-                if (node.isBookmark) {
-                    deleteWithUndo(listOf(node.id), "书签")
-                } else {
-                    onDelete()
-                }
-        }
-    }
-
-    // ---- 数据加载（IO） ----
-
-    private fun loadData(
-        folderId: Long,
-        query: String,
-        currentSort: EllaBookmarkSort,
-    ): UiData {
-        val store = storage()
-        val missing =
-            folderId != EllaBookmarkStorage.ROOT_ID &&
-                store.getNode(folderId)?.isFolder != true
-        val effectiveFolderId =
-            if (missing) EllaBookmarkStorage.ROOT_ID else folderId
-        val children = store.getChildren(effectiveFolderId, currentSort)
-        val childCounts =
-            children
-                .filter { it.isFolder }
-                .associate { it.id to store.childCount(it.id) }
-        val path =
-            if (effectiveFolderId == EllaBookmarkStorage.ROOT_ID) {
-                emptyList()
-            } else {
-                store.getPath(effectiveFolderId)
-            }
-        val allNodes = store.getAllNodes()
-        val searchResults =
-            if (query.isBlank()) emptyList() else store.search(query)
-        val searchPaths =
-            searchResults.associate { node ->
-                val nodePath = store.getPath(node.id).dropLast(1)
-                node.id to
-                    if (nodePath.isEmpty()) {
-                        "全部书签"
-                    } else {
-                        "全部书签 / " + nodePath.joinToString(" / ") { it.title }
-                    }
-            }
-        return UiData(
-            children = children,
-            childCounts = childCounts,
-            path = path,
-            counts = store.counts(),
-            folders = folderChoices(allNodes),
-            searchResults = searchResults,
-            searchPaths = searchPaths,
-            allNodes = allNodes,
-            currentFolderMissing = missing,
-        )
-    }
-
-    /** 全部文件夹按树形 DFS 展开（手动顺序），供选择器缩进显示。 */
-    private fun folderChoices(
-        allNodes: List<EllaBookmarkNode>,
-    ): List<EllaFolderChoice> {
-        val childrenByParent =
-            allNodes
-                .groupBy { it.parentId }
-                .mapValues { (_, children) ->
-                    children.sortedWith(compareBy({ it.position }, { it.id }))
-                }
-        val result = mutableListOf<EllaFolderChoice>()
-        fun walk(parentId: Long, depth: Int, parentPath: String) {
-            childrenByParent[parentId]
-                ?.filter { it.isFolder }
-                ?.forEach { folder ->
-                    val path =
-                        if (parentPath.isEmpty()) {
-                            folder.title
-                        } else {
-                            "$parentPath / ${folder.title}"
-                        }
-                    result.add(
-                        EllaFolderChoice(
-                            id = folder.id,
-                            name = folder.title,
-                            depth = depth,
-                            path = path,
-                        ),
-                    )
-                    walk(folder.id, depth + 1, path)
-                }
-        }
-        walk(EllaBookmarkStorage.ROOT_ID, 1, "")
-        return result
-    }
-
-    // ---- 顶部区域 ----
 
     @Composable
     private fun Header(
-        counts: EllaBookmarkCounts?,
-        onSortSelected: (EllaBookmarkSort) -> Unit,
+        totalCount: Int?,
+        onSortSelected: (Sort) -> Unit,
         onAddBookmark: () -> Unit,
         onAddFolder: () -> Unit,
         onImport: () -> Unit,
         onExport: () -> Unit,
         onClearAll: () -> Unit,
     ) {
-        var addMenuOpen by remember { mutableStateOf(false) }
-        var sortMenuOpen by remember { mutableStateOf(false) }
-        var overflowOpen by remember { mutableStateOf(false) }
-
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Text(
-                text = "书签保存在本机，一键清除浏览数据不会删除书签",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            if (counts != null) {
-                Text(
-                    text = "共 ${counts.bookmarks} 个书签 · ${counts.folders} 个文件夹",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("搜索全部书签") },
-                    singleLine = true,
-                    trailingIcon =
-                        if (searchQuery.isNotEmpty()) {
-                            {
-                                TextButton(onClick = { searchQuery = "" }) {
-                                    Text("清除")
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                    modifier = Modifier.weight(1f),
-                )
+        var sortMenu by remember { mutableStateOf(false) }
+        var addMenu by remember { mutableStateOf(false) }
+        var moreMenu by remember { mutableStateOf(false) }
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = path.last().title,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text =
+                            if (totalCount == null) {
+                                "加载中…"
+                            } else {
+                                "共 $totalCount 个书签 · ${sort.label}"
+                            },
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Box {
-                    TextButton(onClick = { sortMenuOpen = true }) {
-                        Text("排序", fontSize = 15.sp)
-                    }
-                    DropdownMenu(
-                        expanded = sortMenuOpen,
-                        onDismissRequest = { sortMenuOpen = false },
-                    ) {
-                        sortLabels.forEach { (value, label) ->
+                    TextButton(onClick = { sortMenu = true }) { Text("排序") }
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        Sort.entries.forEach { option ->
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (sort == value) "✓ $label" else "　$label",
+                                        if (option == sort) {
+                                            "✓ ${option.label}"
+                                        } else {
+                                            option.label
+                                        },
                                     )
                                 },
                                 onClick = {
-                                    sortMenuOpen = false
-                                    onSortSelected(value)
+                                    sortMenu = false
+                                    onSortSelected(option)
                                 },
                             )
                         }
                     }
                 }
                 Box {
-                    TextButton(onClick = { addMenuOpen = true }) {
+                    TextButton(onClick = { addMenu = true }) {
                         Text("＋", fontSize = 20.sp)
                     }
-                    DropdownMenu(
-                        expanded = addMenuOpen,
-                        onDismissRequest = { addMenuOpen = false },
-                    ) {
+                    DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         DropdownMenuItem(
                             text = { Text("新增书签") },
                             onClick = {
-                                addMenuOpen = false
+                                addMenu = false
                                 onAddBookmark()
                             },
                         )
                         DropdownMenuItem(
                             text = { Text("新建文件夹") },
                             onClick = {
-                                addMenuOpen = false
+                                addMenu = false
                                 onAddFolder()
                             },
                         )
                     }
                 }
                 Box {
-                    TextButton(onClick = { overflowOpen = true }) {
+                    TextButton(onClick = { moreMenu = true }) {
                         Text("⋮", fontSize = 20.sp)
                     }
-                    DropdownMenu(
-                        expanded = overflowOpen,
-                        onDismissRequest = { overflowOpen = false },
-                    ) {
+                    DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                         DropdownMenuItem(
                             text = { Text("导入书签") },
                             onClick = {
-                                overflowOpen = false
+                                moreMenu = false
                                 onImport()
                             },
                         )
                         DropdownMenuItem(
                             text = { Text("导出书签") },
                             onClick = {
-                                overflowOpen = false
+                                moreMenu = false
                                 onExport()
                             },
                         )
-                        HorizontalDivider()
                         DropdownMenuItem(
                             text = {
                                 Text(
@@ -1129,8 +1007,306 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                 )
                             },
                             onClick = {
-                                overflowOpen = false
+                                moreMenu = false
                                 onClearAll()
+                            },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("搜索全部书签") },
+                singleLine = true,
+                trailingIcon =
+                    if (searchQuery.isNotEmpty()) {
+                        {
+                            TextButton(onClick = { searchQuery = "" }) { Text("清除") }
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
+    }
+
+    @Composable
+    private fun Breadcrumb(crumbs: List<Crumb>, onNavigate: (Int) -> Unit) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            crumbs.forEachIndexed { index, crumb ->
+                if (index > 0) {
+                    Text(
+                        " › ",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    text = crumb.title,
+                    modifier =
+                        Modifier.clickable { onNavigate(index) }
+                            .padding(vertical = 4.dp),
+                    fontWeight =
+                        if (index == crumbs.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
+                    color =
+                        if (index == crumbs.lastIndex) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun SelectionBar(
+        selectedCount: Int,
+        onSelectAll: () -> Unit,
+        onMove: () -> Unit,
+        onShare: () -> Unit,
+        onDelete: () -> Unit,
+        onCancel: () -> Unit,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onCancel) { Text("✕") }
+            Text("已选 $selectedCount 项", modifier = Modifier.weight(1f))
+            TextButton(onClick = onSelectAll) { Text("全选") }
+            TextButton(onClick = onMove) { Text("移动") }
+            TextButton(onClick = onShare) { Text("分享") }
+            TextButton(onClick = onDelete) {
+                Text("删除", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+
+    @Composable
+    private fun EmptyState(searching: Boolean, onImport: () -> Unit, onAdd: () -> Unit) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (searching) "没有找到「$searchQuery」" else "还没有书签",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text =
+                        if (searching) {
+                            "换个关键词试试，标题和网址都能搜"
+                        } else {
+                            "在网页菜单点「加入书签」，或导入已有的书签文件"
+                        },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!searching) {
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Button(onClick = onImport) { Text("导入书签") }
+                    TextButton(onClick = onAdd) { Text("手动新增书签") }
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NodeList(
+        nodes: List<BookmarkNode>,
+        childCounts: Map<String, Int>,
+        onOpenFolder: (BookmarkNode) -> Unit,
+        onOpenBookmark: (BookmarkNode) -> Unit,
+        onMenuAction: (BookmarkNode, MenuAction) -> Unit,
+    ) {
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(nodes, key = { it.guid }) { node ->
+                if (node.type == BookmarkNodeType.SEPARATOR) {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .combinedClickable(
+                                    onClick = {
+                                        if (selection.isNotEmpty()) {
+                                            toggleSelection(node.guid)
+                                        }
+                                    },
+                                    onLongClick = { toggleSelection(node.guid) },
+                                )
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (selection.isNotEmpty()) {
+                            Checkbox(
+                                checked = node.guid in selection,
+                                onCheckedChange = { toggleSelection(node.guid) },
+                            )
+                        }
+                        HorizontalDivider(modifier = Modifier.weight(1f))
+                    }
+                } else {
+                    NodeRow(
+                        node = node,
+                        childCount = childCounts[node.guid],
+                        onClick = {
+                            when {
+                                selection.isNotEmpty() && !isRoot(node.guid) ->
+                                    toggleSelection(node.guid)
+                                node.type == BookmarkNodeType.FOLDER -> onOpenFolder(node)
+                                else -> onOpenBookmark(node)
+                            }
+                        },
+                        onLongClick = {
+                            if (!isRoot(node.guid)) toggleSelection(node.guid)
+                        },
+                        onMenuAction = { action -> onMenuAction(node, action) },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun toggleSelection(guid: String) {
+        selection = if (guid in selection) selection - guid else selection + guid
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NodeRow(
+        node: BookmarkNode,
+        childCount: Int?,
+        onClick: () -> Unit,
+        onLongClick: () -> Unit,
+        onMenuAction: (MenuAction) -> Unit,
+    ) {
+        var menu by remember(node.guid) { mutableStateOf(false) }
+        val isFolder = node.type == BookmarkNodeType.FOLDER
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (selection.isNotEmpty() && !isRoot(node.guid)) {
+                Checkbox(
+                    checked = node.guid in selection,
+                    onCheckedChange = { toggleSelection(node.guid) },
+                )
+            }
+            Box(
+                modifier =
+                    Modifier.size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text =
+                        if (isFolder) {
+                            "📁"
+                        } else {
+                            friendlyTitle(node).firstOrNull()?.uppercase() ?: "?"
+                        },
+                    fontSize = if (isFolder) 20.sp else 16.sp,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = friendlyTitle(node),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text =
+                        if (isFolder) {
+                            if (childCount == null) "文件夹" else "$childCount 个书签"
+                        } else {
+                            node.url.orEmpty()
+                        },
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Box {
+                TextButton(onClick = { menu = true }) { Text("⋮", fontSize = 20.sp) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (!isFolder) {
+                        DropdownMenuItem(
+                            text = { Text("在新标签打开") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.OPEN_NEW_TAB)
+                            },
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text("打开全部书签") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.OPEN_ALL)
+                            },
+                        )
+                    }
+                    if (!isRoot(node.guid)) {
+                        DropdownMenuItem(
+                            text = { Text(if (isFolder) "编辑文件夹" else "编辑") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.EDIT)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("移动到…") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.MOVE)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("选择") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.SELECT)
+                            },
+                        )
+                    }
+                    if (!isFolder) {
+                        DropdownMenuItem(
+                            text = { Text("分享") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.SHARE)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("复制网址") },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.COPY)
+                            },
+                        )
+                    }
+                    if (!isRoot(node.guid)) {
+                        DropdownMenuItem(
+                            text = {
+                                Text("删除", color = MaterialTheme.colorScheme.error)
+                            },
+                            onClick = {
+                                menu = false
+                                onMenuAction(MenuAction.DELETE)
                             },
                         )
                     }
@@ -1140,488 +1316,198 @@ class EllaBookmarksFragment : BaseComposeFragment() {
     }
 
     @Composable
-    private fun Breadcrumb(
-        path: List<EllaBookmarkNode>,
-        onNavigate: (Long) -> Unit,
+    private fun EditDialog(
+        target: EditTarget,
+        onDismiss: () -> Unit,
+        onConfirm: (title: String, url: String, parentGuid: String) -> Unit,
     ) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "全部书签",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight =
-                    if (path.isEmpty()) FontWeight.SemiBold else FontWeight.Normal,
-                color =
-                    if (path.isEmpty()) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                modifier =
-                    Modifier.clickable {
-                        onNavigate(EllaBookmarkStorage.ROOT_ID)
-                    }.padding(vertical = 6.dp),
+        val isFolder =
+            target is EditTarget.AddFolder || target is EditTarget.EditFolder
+        var title by remember(target) {
+            mutableStateOf(
+                when (target) {
+                    is EditTarget.EditBookmark -> target.node.title.orEmpty()
+                    is EditTarget.EditFolder -> target.node.title.orEmpty()
+                    else -> ""
+                },
             )
-            path.forEachIndexed { index, node ->
+        }
+        var url by remember(target) {
+            mutableStateOf(
+                (target as? EditTarget.EditBookmark)?.node?.url.orEmpty(),
+            )
+        }
+        var parentGuid by remember(target) {
+            mutableStateOf(
+                when (target) {
+                    is EditTarget.AddBookmark -> target.parentGuid
+                    is EditTarget.AddFolder -> target.parentGuid
+                    is EditTarget.EditBookmark ->
+                        target.node.parentGuid ?: BookmarkRoot.Mobile.id
+                    is EditTarget.EditFolder ->
+                        target.node.parentGuid ?: BookmarkRoot.Mobile.id
+                },
+            )
+        }
+        var parentTitle by remember(target) { mutableStateOf<String?>(null) }
+        var pickingFolder by remember { mutableStateOf(false) }
+
+        LaunchedEffect(parentGuid) {
+            val node = runCatching { storage().getBookmark(parentGuid).getOrNull() }
+                .getOrNull()
+            parentTitle = node?.let { friendlyTitle(it) } ?: parentGuid
+        }
+
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
                 Text(
-                    text = "  ›  ",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val isLast = index == path.lastIndex
-                Text(
-                    text = node.title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight =
-                        if (isLast) FontWeight.SemiBold else FontWeight.Normal,
-                    color =
-                        if (isLast) {
-                            MaterialTheme.colorScheme.onSurface
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier.clickable { onNavigate(node.id) }
-                            .padding(vertical = 6.dp),
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun SelectionBar(
-        selectedCount: Int,
-        visibleNodes: List<EllaBookmarkNode>,
-        onSelectAll: () -> Unit,
-        onMove: () -> Unit,
-        onDelete: () -> Unit,
-        onCancel: () -> Unit,
-    ) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(onClick = onCancel) { Text("✕") }
-            Text(
-                text = "已选 $selectedCount 项",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.weight(1f))
-            TextButton(
-                onClick = onSelectAll,
-                enabled = visibleNodes.isNotEmpty(),
-            ) {
-                Text("全选")
-            }
-            TextButton(onClick = onMove) { Text("移动") }
-            TextButton(onClick = onDelete) {
-                Text("删除", color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-
-    @Composable
-    private fun EmptyState(
-        title: String,
-        subtitle: String,
-        showImport: Boolean,
-        onImport: () -> Unit,
-        onAdd: () -> Unit,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(64.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (showImport) {
-                Spacer(Modifier.height(24.dp))
-                Button(onClick = onImport) { Text("导入书签") }
-                Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onAdd) { Text("手动新增书签") }
-            }
-        }
-    }
-
-    // ---- 列表 ----
-
-    @OptIn(ExperimentalFoundationApi::class)
-    @Composable
-    private fun NodeList(
-        nodes: List<EllaBookmarkNode>,
-        ui: UiData,
-        searching: Boolean,
-        onOpenFolder: (EllaBookmarkNode) -> Unit,
-        onOpenBookmark: (EllaBookmarkNode) -> Unit,
-        onMenuAction: (EllaBookmarkNode, MenuAction) -> Unit,
-    ) {
-        // 手动排序拖动：本地顺序先行，松手后落库。仅手动排序且非搜索、非多选时可拖。
-        val draggable =
-            sort == EllaBookmarkSort.MANUAL && !searching && selection.isEmpty()
-        var localOrder by remember { mutableStateOf(nodes) }
-        var draggingId by remember { mutableStateOf<Long?>(null) }
-        var dragOffsetY by remember { mutableStateOf(0f) }
-        var rowHeightPx by remember { mutableStateOf(1) }
-
-        LaunchedEffect(nodes) {
-            if (draggingId == null) localOrder = nodes
-        }
-        val displayNodes = if (draggable) localOrder else nodes
-
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(displayNodes, key = { it.id }) { node ->
-                val isDragging = draggingId == node.id
-                NodeRow(
-                    node = node,
-                    subtitle = subtitleOf(node, ui, searching),
-                    selected = node.id in selection,
-                    selectionMode = selection.isNotEmpty(),
-                    showDragHandle = draggable,
-                    modifier =
-                        Modifier
-                            .zIndex(if (isDragging) 1f else 0f)
-                            .offset {
-                                IntOffset(
-                                    0,
-                                    if (isDragging) dragOffsetY.roundToInt() else 0,
-                                )
-                            }
-                            .background(
-                                if (isDragging) {
-                                    MaterialTheme.colorScheme.surfaceVariant
-                                } else {
-                                    Color.Transparent
-                                },
-                            )
-                            .onSizeChanged { rowHeightPx = it.height.coerceAtLeast(1) },
-                    onClick = {
-                        when {
-                            selection.isNotEmpty() -> toggleSelection(node.id)
-                            node.isFolder -> onOpenFolder(node)
-                            else -> onOpenBookmark(node)
-                        }
-                    },
-                    onLongClick = {
-                        if (selection.isEmpty()) {
-                            selection = setOf(node.id)
-                        } else {
-                            toggleSelection(node.id)
-                        }
-                    },
-                    onMenuAction = { action -> onMenuAction(node, action) },
-                    onDragStart = {
-                        draggingId = node.id
-                        dragOffsetY = 0f
-                    },
-                    onDrag = { amount ->
-                        dragOffsetY += amount
-                        val currentIndex =
-                            localOrder.indexOfFirst { it.id == node.id }
-                        if (currentIndex >= 0 && rowHeightPx > 0) {
-                            val shift =
-                                (dragOffsetY / rowHeightPx).roundToInt()
-                            if (shift != 0) {
-                                // 只在同类型组内换位（文件夹组 / 书签组分开）。
-                                val group =
-                                    localOrder.filter { it.isFolder == node.isFolder }
-                                val groupIndex =
-                                    group.indexOfFirst { it.id == node.id }
-                                val targetGroupIndex =
-                                    (groupIndex + shift)
-                                        .coerceIn(0, group.lastIndex)
-                                if (targetGroupIndex != groupIndex) {
-                                    val reordered = localOrder.toMutableList()
-                                    reordered.removeAt(currentIndex)
-                                    val targetNode = group[targetGroupIndex]
-                                    val insertAt =
-                                        reordered.indexOfFirst {
-                                            it.id == targetNode.id
-                                        } + if (shift > 0) 1 else 0
-                                    reordered.add(
-                                        insertAt.coerceIn(0, reordered.size),
-                                        node,
-                                    )
-                                    localOrder = reordered
-                                    dragOffsetY -=
-                                        (targetGroupIndex - groupIndex) *
-                                            rowHeightPx.toFloat()
-                                }
-                            }
-                        }
-                    },
-                    onDragEnd = {
-                        val finalIndex =
-                            localOrder.indexOfFirst { it.id == node.id }
-                        draggingId = null
-                        dragOffsetY = 0f
-                        if (finalIndex >= 0) {
-                            // position 是同文件夹全部子节点的下标；
-                            // 显示顺序文件夹在前，故书签要加上文件夹数。
-                            val folderCount = localOrder.count { it.isFolder }
-                            val position =
-                                if (node.isFolder) {
-                                    finalIndex
-                                } else {
-                                    folderCount +
-                                        (finalIndex - folderCount)
-                                }
-                            if (abs(position - node.position) > 0 ||
-                                localOrder.map { it.id } != nodes.map { it.id }
-                            ) {
-                                runOp { store ->
-                                    store.reorderNode(node.id, position)
-                                }
-                            }
-                        }
+                    when (target) {
+                        is EditTarget.AddBookmark -> "新增书签"
+                        is EditTarget.EditBookmark -> "编辑书签"
+                        is EditTarget.AddFolder -> "新建文件夹"
+                        is EditTarget.EditFolder -> "编辑文件夹"
                     },
                 )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 72.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                )
-            }
-            item {
-                Spacer(Modifier.height(24.dp))
-            }
-        }
-    }
-
-    private fun toggleSelection(id: Long) {
-        selection =
-            if (id in selection) selection - id else selection + id
-    }
-
-    private fun subtitleOf(
-        node: EllaBookmarkNode,
-        ui: UiData,
-        searching: Boolean,
-    ): String =
-        when {
-            searching -> {
-                val path = ui.searchPaths[node.id] ?: "全部书签"
-                if (node.isFolder) {
-                    "文件夹 · $path"
-                } else {
-                    "${node.url.orEmpty()} · $path"
-                }
-            }
-            node.isFolder -> {
-                val count = ui.childCounts[node.id] ?: 0
-                if (count == 0) "空文件夹" else "$count 项"
-            }
-            else -> node.url.orEmpty()
-        }
-
-    @OptIn(ExperimentalFoundationApi::class)
-    @Composable
-    private fun NodeRow(
-        node: EllaBookmarkNode,
-        subtitle: String,
-        selected: Boolean,
-        selectionMode: Boolean,
-        showDragHandle: Boolean,
-        modifier: Modifier,
-        onClick: () -> Unit,
-        onLongClick: () -> Unit,
-        onMenuAction: (MenuAction) -> Unit,
-        onDragStart: () -> Unit,
-        onDrag: (Float) -> Unit,
-        onDragEnd: () -> Unit,
-    ) {
-        var menuOpen by remember(node.id) { mutableStateOf(false) }
-        Row(
-            modifier =
-                modifier
-                    .fillMaxWidth()
-                    .combinedClickable(
-                        onClick = onClick,
-                        onLongClick = onLongClick,
+            },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (isFolder) "文件夹名称" else "标题") },
+                        singleLine = true,
                     )
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (selectionMode) {
-                Checkbox(
-                    checked = selected,
-                    onCheckedChange = { onClick() },
-                )
-            } else {
-                NodeAvatar(node)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = node.title.ifBlank { node.url.orEmpty() },
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (showDragHandle) {
-                Text(
-                    text = "☰",
-                    fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .pointerInput(node.id) {
-                                detectVerticalDragGestures(
-                                    onDragStart = { onDragStart() },
-                                    onDragEnd = { onDragEnd() },
-                                    onDragCancel = { onDragEnd() },
-                                    onVerticalDrag = { change, amount ->
-                                        change.consume()
-                                        onDrag(amount)
-                                    },
-                                )
-                            }
-                            .padding(horizontal = 10.dp, vertical = 12.dp),
-                )
-            }
-            if (!selectionMode) {
-                Box {
-                    TextButton(onClick = { menuOpen = true }) {
-                        Text("⋮", fontSize = 20.sp)
+                    if (!isFolder) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = url,
+                            onValueChange = { url = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("网址") },
+                            singleLine = true,
+                        )
                     }
-                    DropdownMenu(
-                        expanded = menuOpen,
-                        onDismissRequest = { menuOpen = false },
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .clickable { pickingFolder = true }
+                                .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val items =
-                            if (node.isFolder) {
-                                listOf(
-                                    MenuAction.OPEN to "打开",
-                                    MenuAction.ADD_SUB_FOLDER to "新建子文件夹",
-                                    MenuAction.RENAME to "重命名",
-                                    MenuAction.MOVE to "移动",
-                                    MenuAction.DELETE to "删除",
-                                )
-                            } else {
-                                listOf(
-                                    MenuAction.OPEN_NEW_TAB to "在新标签页打开",
-                                    MenuAction.EDIT to "编辑",
-                                    MenuAction.MOVE to "移动",
-                                    MenuAction.COPY_URL to "复制网址",
-                                    MenuAction.SHARE to "分享",
-                                    MenuAction.DELETE to "删除",
-                                )
-                            }
-                        items.forEach { (action, label) ->
-                            DropdownMenuItem(
-                                text = {
+                        Text(
+                            "所在文件夹",
+                            modifier = Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(parentTitle ?: "…")
+                        Text(" ›", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled =
+                        title.isNotBlank() && (isFolder || sanitizeUrl(url) != null),
+                    onClick = { onConfirm(title.trim(), url.trim(), parentGuid) },
+                ) { Text("保存") }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("取消") }
+            },
+        )
+
+        if (pickingFolder) {
+            val exclude =
+                when (target) {
+                    is EditTarget.EditFolder -> setOf(target.node.guid)
+                    else -> emptySet()
+                }
+            FolderPickerDialog(
+                title = "选择文件夹",
+                excludeGuids = exclude,
+                onDismiss = { pickingFolder = false },
+                onPick = { guid ->
+                    parentGuid = guid
+                    pickingFolder = false
+                },
+            )
+        }
+    }
+
+    @Composable
+    private fun FolderPickerDialog(
+        title: String,
+        excludeGuids: Set<String>,
+        onDismiss: () -> Unit,
+        onPick: (String) -> Unit,
+    ) {
+        var choices by remember(excludeGuids) { mutableStateOf<List<FolderChoice>?>(null) }
+        var filter by remember { mutableStateOf("") }
+        LaunchedEffect(excludeGuids) {
+            choices = runCatching { loadFolderChoices(excludeGuids) }.getOrDefault(emptyList())
+        }
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(title) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = filter,
+                        onValueChange = { filter = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("搜索文件夹") },
+                        singleLine = true,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val list =
+                        choices.orEmpty().filter {
+                            filter.isBlank() || it.title.contains(filter.trim(), ignoreCase = true)
+                        }
+                    if (choices == null) {
+                        Text("加载中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else if (list.isEmpty()) {
+                        Text("没有可选文件夹", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                            items(list, key = { it.guid }) { choice ->
+                                Row(
+                                    modifier =
+                                        Modifier.fillMaxWidth()
+                                            .clickable { onPick(choice.guid) }
+                                            .padding(
+                                                start = (choice.depth * 20).dp,
+                                                top = 10.dp,
+                                                bottom = 10.dp,
+                                            ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("📁")
+                                    Spacer(modifier = Modifier.width(10.dp))
                                     Text(
-                                        label,
-                                        color =
-                                            if (action == MenuAction.DELETE) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            },
+                                        choice.title,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
-                                },
-                                onClick = {
-                                    menuOpen = false
-                                    onMenuAction(action)
-                                },
-                            )
+                                }
+                            }
                         }
                     }
                 }
-            }
-        }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = onDismiss) { Text("取消") }
+            },
+        )
     }
 
-    /** 首字母头像：按域名 / 标题取色，文件夹用文件夹字形。 */
-    @Composable
-    private fun NodeAvatar(node: EllaBookmarkNode) {
-        if (node.isFolder) {
-            Box(
-                modifier =
-                    Modifier.size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(text = "📁", fontSize = 20.sp)
-            }
-            return
-        }
-        val host =
-            node.url
-                ?.substringAfter("://", "")
-                ?.substringBefore("/")
-                ?.substringBefore(":")
-                ?.removePrefix("www.")
-                .orEmpty()
-        val letter =
-            (host.firstOrNull() ?: node.title.firstOrNull() ?: '?')
-                .uppercaseChar()
-                .toString()
-        val palette =
-            listOf(
-                Color(0xFF5B5BD6), Color(0xFF0B8043), Color(0xFFB06000),
-                Color(0xFFA50E0E), Color(0xFF007B83), Color(0xFF9334E6),
-                Color(0xFFC5221F), Color(0xFF1967D2), Color(0xFF137333),
-                Color(0xFF7B1FA2),
-            )
-        val color =
-            palette[abs((host.ifEmpty { node.title }).hashCode()) % palette.size]
-        Box(
-            modifier =
-                Modifier.size(40.dp)
-                    .clip(CircleShape)
-                    .background(color),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = letter,
-                color = Color.White,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-            )
-        }
-    }
-
-    companion object {
-        private const val PREFS_NAME = "ella_bookmarks_ui"
-        private const val PREF_KEY_SORT = "sort"
-
-        private val sortLabels =
-            listOf(
-                EllaBookmarkSort.MANUAL to "手动顺序",
-                EllaBookmarkSort.NEWEST to "最新添加",
-                EllaBookmarkSort.OLDEST to "最早添加",
-                EllaBookmarkSort.NAME_ASC to "名称 A-Z",
-                EllaBookmarkSort.NAME_DESC to "名称 Z-A",
-                EllaBookmarkSort.RECENT_OPENED to "最近打开",
-            )
-
+    private companion object {
+        const val PREFS_NAME = "ella_bookmarks"
+        const val PREF_KEY_SORT = "sort"
+        const val SEARCH_LIMIT = 200
+        const val DESKTOP_VIRTUAL_GUID = "ella-desktop-root"
     }
 }
