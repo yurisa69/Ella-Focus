@@ -55,7 +55,8 @@ patch(
     "import mozilla.components.feature.addons.amo.AMOAddonsProvider\n"
     "import mozilla.components.feature.addons.migration.DefaultSupportedAddonsChecker\n"
     "import mozilla.components.feature.addons.update.DefaultAddonUpdater\n"
-    "import mozilla.components.feature.app.links.AppLinksInterceptor",
+    "import mozilla.components.feature.app.links.AppLinksInterceptor\n"
+    "import org.mozilla.focus.addons.EllaAddonsProvider",
     "Components imports",
 )
 # Frequency 上游 Components.kt 已导入，不重复添加
@@ -63,12 +64,16 @@ patch(
     components,
     "    val sessionUseCases: SessionUseCases by lazy { SessionUseCases(store) }",
     """    val addonsProvider by lazy {
-        AMOAddonsProvider(
-            context,
-            EngineProvider.createClient(context),
-            collectionUser = "mozilla",
-            collectionName = "Extensions-for-Android",
-            maxCacheAgeInMinutes = 2 * 24 * 60L,
+        val client = EngineProvider.createClient(context)
+        EllaAddonsProvider(
+            AMOAddonsProvider(
+                context,
+                client,
+                collectionUser = "mozilla",
+                collectionName = "Extensions-for-Android",
+                maxCacheAgeInMinutes = 2 * 24 * 60L,
+            ),
+            client,
         )
     }
 
