@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.lib.state.ext.flow
 import org.mozilla.geckoview.GeckoResult
-import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.focus.components.EngineProvider
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.focus.fragment.BrowserFragment
 
@@ -49,7 +49,7 @@ object EllaPageColorSync {
         if (initialized) return
         initialized = true
 
-        val runtime = runCatching { GeckoRuntime.getDefault(context.applicationContext) }.getOrElse { Log.e(TAG, "runtime", it); return }
+        val runtime = runCatching { EngineProvider.getOrCreateRuntime(context.applicationContext) }.getOrElse { Log.e(TAG, "runtime", it); return }
         runtime.webExtensionController
             .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
             .then(
