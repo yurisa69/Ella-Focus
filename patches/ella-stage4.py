@@ -4,6 +4,7 @@ import pathlib
 
 ROOT = pathlib.Path.cwd()
 FOCUS = ROOT / "mobile/android/focus-android"
+TOOLBAR = ROOT / "mobile/android/android-components/components/browser/toolbar"
 
 
 def patch(path: pathlib.Path, old: str, new: str, label: str) -> None:
@@ -868,7 +869,8 @@ for _rel in [
     print(f"补丁OK 删除文件 {_rel}")
 
 # ---------------------------------------------------------------------------
-# 4) 删首页 logo 字标 + 搜索框右侧紫色狐狸按钮打开扩展管理页
+# 4) 删首页 logo 字标 + 搜索框内右侧紫色狐狸（首页开扩展管理、
+#    浏览页开跟踪保护面板）+ 浏览页删盾牌指示器
 # ---------------------------------------------------------------------------
 
 # 4.1 首页布局：删 logo 字标（wordmark2 本体保留，关于页/生物识别页还在用）
@@ -914,7 +916,7 @@ patch(
 #     巨大黑方块。改从官方前景矢量（透明底）生成 26dp drawable（阶段5
 #     定版尺寸，直接改生成源头、不在 stage5 二次覆盖）：狐狸本体只占
 #     108 画布中央约一半，group 以中心为轴放大 1.7 倍填满，视觉约
-#     22dp。edit end / browser action 都在搜索框右侧。
+#     22dp。edit end（编辑态）/ page action（显示态）都在搜索框内右侧。
 _foreground = FOCUS / "app/src/main/res/drawable/ic_launcher_foreground.xml"
 _fox = _foreground.read_text()
 assert _fox.count('android:width="108dp"') == 1, "前景矢量宽度锚点异常"
@@ -938,12 +940,42 @@ _fox_out = FOCUS / "app/src/main/res/drawable/ella_fox_toolbar.xml"
 _fox_out.write_text(_fox)
 print("补丁OK 生成 ella_fox_toolbar 26dp 透明狐狸图标")
 
-# 4.3 InputToolbarIntegration（首页/编辑态）：首页工具栏常驻编辑模式，
-#     按钮挂 edit end 才在搜索框右侧可见；display 模式同步挂 browser
-#     action。权重 0（最贴搜索框）。图标用上面生成的 26dp 透明狐狸，
-#     不加 tint；内边距 7dp，26+14=40 正好填满 edit end 容器，按钮
-#     FIT_CENTER 不缩放、实显 26dp。display 的 browser action 共用
-#     同一 action 对象，首页常驻编辑态、display 态不展示，不单独拆。
+# 4.2b 显示态狐狸挂官方 page action：page_actions 容器右缘贴地址框
+#     背景右缘、origin 右缘接容器左缘，按钮在框内右侧（browser action
+#     容器在框外，上一版狐狸被挤到框外即因此）。上游槽位 48dp，
+#     收窄到 36dp 后内边距 5dp、36-10=26，FIT_CENTER 不缩放实显
+#     26dp，图标右缘距框右缘 5dp。容器高 48dp 不动，槽位在其中
+#     垂直居中，与 40dp 框高同心。只改 page_actions 这一处槽宽，
+#     navigation/browser actions 的 48dp 不动；扩展 page action 目前
+#     未接线，将来接线时同用 36dp 槽。
+patch(
+    TOOLBAR / "src/main/res/layout/mozac_browser_toolbar_displaytoolbar.xml",
+    """        android:id="@+id/mozac_browser_toolbar_page_actions"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/mozac_browser_toolbar_button_height"
+        android:layout_marginTop="4dp"
+        android:scaleType="center"
+        app:layout_constraintEnd_toEndOf="@+id/mozac_browser_toolbar_background"
+        app:layout_constraintTop_toTopOf="parent"
+        mozac:actionContainerItemSize="@dimen/mozac_browser_toolbar_button_container_item_size"
+        tools:layout_width="@dimen/mozac_browser_toolbar_button_width" />""",
+    """        android:id="@+id/mozac_browser_toolbar_page_actions"
+        android:layout_width="wrap_content"
+        android:layout_height="@dimen/mozac_browser_toolbar_button_height"
+        android:layout_marginTop="4dp"
+        android:scaleType="center"
+        app:layout_constraintEnd_toEndOf="@+id/mozac_browser_toolbar_background"
+        app:layout_constraintTop_toTopOf="parent"
+        mozac:actionContainerItemSize="36dp"
+        tools:layout_width="36dp" />""",
+    "DisplayToolbar page action 槽宽 36dp",
+)
+
+# 4.3 InputToolbarIntegration（首页）：编辑态挂 edit end（40dp 槽、
+#     内边距 7dp，40-14=26 实显 26dp），显示态同步挂 page action
+#     （36dp 槽、内边距 5dp，36-10=26 实显 26dp），两态都在搜索框
+#     内右侧。两处槽宽不同、内边距不同，故两个 action 对象，不共用。
+#     图标用上面生成的 26dp 透明狐狸，不加 tint。
 _input_toolbar = kt("input/InputToolbarIntegration.kt")
 patch(
     _input_toolbar,
@@ -971,9 +1003,10 @@ patch(
     "        toolbar.edit.setUrlBackground(urlBackground)\n    }",
     """        toolbar.edit.setUrlBackground(urlBackground)
 
-        // Ella：搜索框右侧紫色狐狸按钮，点击打开扩展管理页。首页工具栏
-        // 常驻编辑模式，故挂 edit end；display 模式同步挂 browser action。
-        val ellaAddonsAction =
+        // Ella：搜索框内右侧紫色狐狸按钮，点击打开扩展管理页。编辑态
+        // 挂 edit end（40dp 槽内边距 7dp），显示态挂 page action
+        // （36dp 槽内边距 5dp），两态都实显 26dp。
+        val ellaAddonsEditAction =
             BrowserToolbar.Button(
                 imageDrawable =
                     AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_fox_toolbar)!!,
@@ -985,18 +1018,32 @@ patch(
                     AppAction.OpenSettings(page = Screen.Settings.Page.Addons)
                 )
             }
-        toolbar.addEditActionEnd(ellaAddonsAction)
-        toolbar.addBrowserAction(ellaAddonsAction)
+        val ellaAddonsPageAction =
+            BrowserToolbar.Button(
+                imageDrawable =
+                    AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_fox_toolbar)!!,
+                contentDescription = fragment.resources.getString(R.string.ella_addons_title),
+                weight = { 0 },
+                padding = Padding(5, 5, 5, 5),
+            ) {
+                fragment.components?.appStore?.dispatch(
+                    AppAction.OpenSettings(page = Screen.Settings.Page.Addons)
+                )
+            }
+        toolbar.addEditActionEnd(ellaAddonsEditAction)
+        toolbar.addPageAction(ellaAddonsPageAction)
     }""",
     "InputToolbarIntegration 狐狸扩展按钮",
 )
 
-# 4.4 BrowserToolbarIntegration（浏览页/display 态）：browser action 权重 0，
-#     排在标签计数（1）与菜单（2）之前、紧贴地址框右侧；仅非自定义
-#     标签页随 setBrowserActionButtons 装配，stop 时同步移除。browser
-#     action 容器是 48dp（edit end 是 40dp），内边距取 11dp 使
-#     26+22=48、FIT_CENTER 不缩放、实显 26dp 与编辑态一致；若这里也
-#     用 7dp，图标会被 FIT_CENTER 放大到 34dp。
+# 4.4 BrowserToolbarIntegration（浏览页/display 态）：挂官方 page
+#     action 回地址框内右侧（36dp 槽、内边距 5dp，36-10=26 实显
+#     26dp，与首页显示态一致），标签计数与菜单仍是框外 browser
+#     action 不动。仅非自定义标签页随 setBrowserActionButtons 装配，
+#     stop 时同步 removePageAction 移除。浏览页狐狸点击打开自带增强
+#     型跟踪保护面板（原盾牌点击的面板，见 4.5 删盾牌）；首页狐狸
+#     点击仍是扩展管理页，浏览页扩展管理改由菜单/设置进入（阶段3
+#     已有菜单扩展项与设置扩展行）。
 _browser_toolbar = kt("browser/integration/BrowserToolbarIntegration.kt")
 patch(
     _browser_toolbar,
@@ -1007,37 +1054,29 @@ patch(
 )
 patch(
     _browser_toolbar,
-    "import org.mozilla.focus.state.AppAction",
-    "import org.mozilla.focus.state.AppAction\n"
-    "import org.mozilla.focus.state.Screen",
-    "BrowserToolbarIntegration Screen import",
-)
-patch(
-    _browser_toolbar,
     """    private val menuAction =
         MenuToolbarAction(""",
-    """    private val ellaAddonsAction =
+    """    private val ellaFoxAction =
         BrowserToolbar.Button(
             imageDrawable =
                 AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_fox_toolbar)!!,
-            contentDescription = toolbar.context.getString(R.string.ella_addons_title),
+            contentDescription =
+                toolbar.context.getString(R.string.enhanced_tracking_protection),
             weight = { 0 },
-            padding = Padding(11, 11, 11, 11),
+            padding = Padding(5, 5, 5, 5),
         ) {
-            toolbar.context.components.appStore.dispatch(
-                AppAction.OpenSettings(page = Screen.Settings.Page.Addons)
-            )
+            fragment.showTrackingProtectionPanel()
         }
     private val menuAction =
         MenuToolbarAction(""",
-    "BrowserToolbarIntegration 狐狸扩展按钮定义",
+    "BrowserToolbarIntegration 狐狸跟踪保护按钮定义",
 )
 patch(
     _browser_toolbar,
     """    private fun setBrowserActionButtons() {
         toolbar.addBrowserAction(menuAction)""",
     """    private fun setBrowserActionButtons() {
-        toolbar.addBrowserAction(ellaAddonsAction)
+        toolbar.addPageAction(ellaFoxAction)
         toolbar.addBrowserAction(menuAction)""",
     "BrowserToolbarIntegration 装配狐狸按钮",
 )
@@ -1046,10 +1085,266 @@ patch(
     """        toolbar.removeBrowserAction(tabsAction)
         toolbar.removeBrowserAction(menuAction)""",
     """        toolbar.removeBrowserAction(tabsAction)
-        toolbar.removeBrowserAction(ellaAddonsAction)
+        toolbar.removePageAction(ellaFoxAction)
         toolbar.removeBrowserAction(menuAction)""",
     "BrowserToolbarIntegration 移除狐狸按钮",
 )
+# 自定义标签页不走 setBrowserActionButtons，单独装配狐狸，免得删盾牌后
+# 自定义标签页失去跟踪保护面板入口（stop 的 removePageAction 通用）。
+patch(
+    _browser_toolbar,
+    """        } else {
+            toolbar.addBrowserAction(menuAction)
+        }
+""",
+    """        } else {
+            toolbar.addPageAction(ellaFoxAction)
+            toolbar.addBrowserAction(menuAction)
+        }
+""",
+    "BrowserToolbarIntegration 自定义标签装配狐狸按钮",
+)
+
+# 4.5 浏览页删盾牌：跟踪保护指示器（盾牌图标）样式与接线删干净，
+#     面板改由框内紫色狐狸点击打开（4.4）。删：盾牌指示器装配、
+#     盾牌图标资源、盾牌点击监听、盾牌 CFR 提示及其 scope/启停、
+#     盾牌点击遥测与随之无用的 import。保留：不安全站点的 site info
+#     图标（SECURITY 指示器）及其点击开面板、安全站点地址框左侧无
+#     图标。跟踪保护功能本身与面板不动。
+patch(
+    _browser_toolbar,
+    "import org.mozilla.focus.GleanMetrics.TrackingProtection\n",
+    "",
+    "删盾牌遥测 import",
+)
+patch(
+    _browser_toolbar,
+    "import org.mozilla.focus.ext.settings\n",
+    "",
+    "删盾牌 CFR 后无用的 settings import",
+)
+patch(
+    _browser_toolbar,
+    "import org.mozilla.focus.nimbus.FocusNimbus\n",
+    "",
+    "删盾牌 CFR 后无用的 FocusNimbus import",
+)
+patch(
+    _browser_toolbar,
+    "    @VisibleForTesting internal var trackingProtectionCfrScope: CoroutineScope? = null\n\n",
+    "",
+    "删盾牌 CFR scope",
+)
+patch(
+    _browser_toolbar,
+    """            addTrackingProtectionIndicator()
+
+            displayIndicatorSeparator = false
+
+            setOnSiteInfoClickedListener {
+                TrackingProtection.toolbarShieldClicked.add()
+                fragment.showTrackingProtectionPanel()
+            }
+""",
+    """            // Ella: no shield indicator; the fox page action opens the
+            // tracking protection panel. Only the insecure-site icon remains.
+            indicators = emptyList()
+
+            setOnSiteInfoClickedListener {
+                fragment.showTrackingProtectionPanel()
+            }
+""",
+    "删盾牌指示器装配",
+)
+patch(
+    _browser_toolbar,
+    """            icons =
+                icons.copy(
+                    trackingProtectionTrackersBlocked =
+                        AppCompatResources.getDrawable(
+                            context,
+                            iconsR.drawable.mozac_ic_shield_checkmark_24,
+                        )!!,
+                    trackingProtectionNothingBlocked =
+                        AppCompatResources.getDrawable(
+                            context,
+                            iconsR.drawable.mozac_ic_shield_checkmark_24,
+                        )!!,
+                    trackingProtectionException =
+                        AppCompatResources.getDrawable(
+                            context,
+                            iconsR.drawable.mozac_ic_shield_slash_24,
+                        )!!,
+                )
+""",
+    "",
+    "删盾牌图标资源",
+)
+patch(
+    _browser_toolbar,
+    """        toolbar.display.setOnTrackingProtectionClickedListener {
+            TrackingProtection.toolbarShieldClicked.add()
+            fragment.showTrackingProtectionPanel()
+        }
+
+""",
+    "",
+    "删盾牌点击监听",
+)
+patch(
+    _browser_toolbar,
+    """        observeTrackingProtectionCfr()
+    }
+""",
+    """    }
+""",
+    "删盾牌 CFR 启动",
+)
+patch(
+    _browser_toolbar,
+    """        stopObserverTrackingProtectionCfrChanges()
+""",
+    "",
+    "删盾牌 CFR 停止调用",
+)
+patch(
+    _browser_toolbar,
+    """    @VisibleForTesting
+    internal fun stopObserverTrackingProtectionCfrChanges() {
+        trackingProtectionCfrScope?.cancel()
+    }
+
+""",
+    "",
+    "删盾牌 CFR 停止函数",
+)
+patch(
+    _browser_toolbar,
+    """    @VisibleForTesting
+    internal fun observeTrackingProtectionCfr() {
+        trackingProtectionCfrScope =
+            fragment.components?.appStore?.flowScoped(dispatcher = coroutineDispatcher) { flow ->
+                flow
+                    .mapNotNull { state -> state.showTrackingProtectionCfrForTab }
+                    .distinctUntilChanged()
+                    .collect { showTrackingProtectionCfrForTab ->
+                        if (showTrackingProtectionCfrForTab[store.state.selectedTabId] == true) {
+                            CFRPopup(
+                                    anchor =
+                                        toolbar.findViewById(
+                                            toolbarR.id.mozac_browser_toolbar_tracking_protection_indicator
+                                        ),
+                                    properties =
+                                        CFRPopupProperties(
+                                            popupWidth = 256.dp,
+                                            popupAlignment = CFRPopup.PopupAlignment.INDICATOR_CENTERED_IN_ANCHOR,
+                                            popupBodyColors =
+                                                CFRPopupBackground.Colors(
+                                                    listOf(
+                                                        ContextCompat.getColor(
+                                                            fragment.requireContext(),
+                                                            R.color.cfr_pop_up_shape_end_color,
+                                                        ),
+                                                        ContextCompat.getColor(
+                                                            fragment.requireContext(),
+                                                            R.color.cfr_pop_up_shape_start_color,
+                                                        ),
+                                                    )
+                                                ),
+                                            dismissButtonColor =
+                                                ContextCompat.getColor(
+                                                    fragment.requireContext(),
+                                                    cardViewR.color.cardview_light_background,
+                                                ),
+                                            popupVerticalOffset = 0.dp,
+                                        ),
+                                    onDismiss = { onDismissTrackingProtectionCfr() },
+                                    text = {
+                                        Text(
+                                            style = focusTypography.cfrTextStyle,
+                                            text = fragment.getString(R.string.cfr_for_toolbar_shield_icon2),
+                                            color = colorResource(R.color.cfr_text_color),
+                                        )
+                                    },
+                                )
+                                .apply {
+                                    show()
+                                }
+                        }
+                    }
+            }
+    }
+
+    private fun onDismissTrackingProtectionCfr() {
+        store.state.selectedTabId?.let {
+            fragment.components?.appStore?.dispatch(AppAction.ShowTrackingProtectionCfrChange(mapOf(it to false)))
+        }
+        fragment.requireContext().settings.shouldShowCfrForTrackingProtection = false
+        FocusNimbus.features.onboarding.recordExposure()
+        fragment.components?.appStore?.dispatch(AppAction.ShowEraseTabsCfrChange(true))
+    }
+
+""",
+    "",
+    "删盾牌 CFR 函数",
+)
+patch(
+    _browser_toolbar,
+    """                        val secure = it.content.securityInfo.isSecure
+                        val url = it.content.url.trim()
+                        when {
+                            secure && Indicators.SECURITY in toolbar.display.indicators -> {
+                                addTrackingProtectionIndicator()
+                            }
+
+                            secure || Indicators.SECURITY in toolbar.display.indicators || url.startsWith("about:") -> {
+                                // do nothing
+                            }
+
+                            else -> {
+                                addSecurityIndicator()
+                            }
+                        }
+""",
+    """                        val secure = it.content.securityInfo.isSecure
+                        val url = it.content.url.trim()
+                        if (secure || url.startsWith("about:")) {
+                            toolbar.display.indicators = emptyList()
+                        } else {
+                            addSecurityIndicator()
+                        }
+""",
+    "安全站点不显示盾牌指示器",
+)
+patch(
+    _browser_toolbar,
+    """
+    @VisibleForTesting
+    internal fun addTrackingProtectionIndicator() {
+        toolbar.display.indicators = listOf(Indicators.TRACKING_PROTECTION)
+    }
+""",
+    "",
+    "删 addTrackingProtectionIndicator",
+)
+_browser_shield_text = _browser_toolbar.read_text()
+for _token in [
+    "mozac_ic_shield",
+    "TRACKING_PROTECTION",
+    "addTrackingProtectionIndicator",
+    "setOnTrackingProtectionClickedListener",
+    "observeTrackingProtectionCfr",
+    "trackingProtectionCfrScope",
+    "toolbarShieldClicked",
+    "trackingProtectionTrackersBlocked",
+    "trackingProtectionNothingBlocked",
+    "trackingProtectionException",
+    "displayIndicatorSeparator",
+    "cfr_for_toolbar_shield",
+]:
+    assert _token not in _browser_shield_text, f"盾牌残留：{_token}"
+assert "fragment.showTrackingProtectionPanel()" in _browser_shield_text, "狐狸未接跟踪保护面板"
+print("补丁OK 浏览页盾牌删除断言通过")
 
 # ---------------------------------------------------------------------------
 # 收尾断言：main 源码与 legacy_metrics 内搜索建议零残留

@@ -9,3 +9,35 @@
    substs、defines、source_repo、configureMavenRepositories）。
 2. `scripts/fetch-upstream.sh` 把 Focus 的 ABI splits 收窄为只含 arm64-v8a，
    避免一次构建产出三个 ABI 的 APK。
+
+阶段3补丁（应用名 Ella + 扩展最小闭环，图标保持官方 Focus 不动）：
+
+3. `ella-stage3.py` 在取片后逐处断言应用：应用名改 Ella（main/beta/nightly
+   的 app.xml）、`feature-addons` 依赖、Components 四件套装配（AMO 集合
+   mozilla/Extensions-for-Android，client 用未包装的 GeckoViewFetchClient）、
+   FocusApplication 补全扩展初始化回调、浏览器菜单与设置页扩展入口、
+   高级设置总开关「允许扩展在隐私页运行」默认开并即时生效、MainActivity
+   挂 popup/options 观察者与权限提示 feature、Ella 中文文案。
+4. `ella-src/org/mozilla/focus/addons/` 三个新文件复制进 Focus 源码：
+   扩展管理页、安装/权限/更新提示调度、popup/options 承载页。
+
+阶段6补丁（正版书签移植，取代阶段5自写书签）：
+
+5. `ella-stage6.py` 接入官方 Places 书签存储
+   （`browser-storage-sync` 的 `PlacesBookmarksStorage`）与官方 HTML
+   导入（`lib-bookmarks-file`），Components 单例、设置页与首页/浏览页
+   菜单入口、星标收藏切换、文案。同步、遥测、私密锁不接入。
+6. `ella-src/org/mozilla/focus/bookmarks/` 两个新文件复制进 Focus
+   源码：书签管理页（照正式版书签界面结构适配 Focus 导航与主题）
+   与 HTML 导出生成器（读官方书签树）。旧自写书签四文件已删除，
+   旧数据不迁移。
+
+阶段7补丁（深黑主题档，正式版 OLED/Darkest）：
+
+7. `ella-stage7.py` 在原浅色/深色/跟随系统三档之外加第四档「深黑」：
+   偏好键同正式版 `pref_key_oled_theme`，与三档同组互斥持久化；
+   配色逐项取正式版 `fx_mobile_oled_*` 与 Acorn OLED 色板（背景/表面
+   纯黑 `#000000`、文字 `#D6D5DA`、浮起容器 `#121114`/`#171519`），
+   Compose 层直接调用 `acornOledColorScheme()`/`oledColorPalette`；
+   主要表面改走主题 attr，`AppTheme.Oled` 覆盖，现三档不变。
+   强调色保留 Focus 粉色，与深色档一致。
