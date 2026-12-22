@@ -1,8 +1,6 @@
 name: Ella Android
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 # 构建成功后用 gh release create 发行 APK，需要写权限
