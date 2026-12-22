@@ -95,6 +95,10 @@ cp "$ROOT"/patches/ella-src/org/mozilla/focus/addons/*.kt \
   mobile/android/focus-android/app/src/main/java/org/mozilla/focus/addons/
 echo "阶段3扩展补丁已应用"
 
+# 补丁6：阶段4 只留谷歌/包名/删搜索建议/首页图标/去遥测
+python3 "$ROOT/patches/ella-stage4.py"
+echo "阶段4补丁已应用"
+
 # 补丁5：release 固定签名注入（只动构建配置）。
 # 上游 release 默认借 signingConfigs.debug（官方包由外部服务签名），
 # 无环境变量/属性入口读自定义 keystore，故在 app/build.gradle 末尾追加
