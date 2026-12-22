@@ -60,7 +60,7 @@ patch(kt("fragment/BrowserFragment.kt"),"import mozilla.components.feature.promp
 import mozilla.components.feature.prompts.login.LoginDelegate
 import mozilla.components.feature.prompts.login.LoginSelectBar
 import mozilla.components.service.sync.logins.DefaultLoginValidationDelegate
-import org.mozilla.focus.state.Screen
+import org.mozilla.focus.state.Screen as FocusScreen
 ""","BrowserFragment logins imports")
 patch(kt("fragment/BrowserFragment.kt"),"                fileUploadsDirCleaner = requireComponents.fileUploadsDirCleaner,\n",
 """                fileUploadsDirCleaner = requireComponents.fileUploadsDirCleaner,
@@ -82,7 +82,7 @@ patch(kt("fragment/BrowserFragment.kt"),"                fileUploadsDirCleaner =
                     }
                     override val onManageLogins = {
                         requireComponents.appStore.dispatch(
-                            AppAction.OpenSettings(page = Screen.Settings.Page.Logins),
+                            AppAction.OpenSettings(page = FocusScreen.Settings.Page.Logins),
                         )
                     }
                 },
