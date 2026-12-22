@@ -1423,15 +1423,40 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                 mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
                             }
                             LaunchedEffect(url) {
+                                // 先官方组件取，取不到再直接取站点根目录 favicon 兜底
                                 favicon =
                                     runCatching {
                                             requireComponents.icons
-                                                .loadIcon(IconRequest(url, isPrivate = true))
+                                                .loadIcon(IconRequest(url, isPrivate = false))
                                                 .await()
                                                 .bitmap
                                                 .asImageBitmap()
                                         }
                                         .getOrNull()
+                                        ?: runCatching {
+                                                val uri = URI(url)
+                                                val root =
+                                                    "${uri.scheme}://${uri.host}/favicon.ico"
+                                                requireComponents.icons
+                                                    .loadIcon(
+                                                        IconRequest(
+                                                            url,
+                                                            resources =
+                                                                listOf(
+                                                                    IconRequest.Resource(
+                                                                        root,
+                                                                        IconRequest.Resource.Type
+                                                                            .FAVICON,
+                                                                    )
+                                                                ),
+                                                            isPrivate = false,
+                                                        )
+                                                    )
+                                                    .await()
+                                                    .bitmap
+                                                    .asImageBitmap()
+                                            }
+                                            .getOrNull()
                             }
                             val bitmap = favicon
                             if (bitmap != null) {
