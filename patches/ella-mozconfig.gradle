@@ -36,7 +36,7 @@ gradle.ext.mozconfig = [
         MOZ_ASAN: false,
         MOZ_CRASHREPORTER: false,
         MOZ_WEBRTC: true,
-        MOZ_ANDROID_DEBUGGABLE: true,
+        MOZ_ANDROID_DEBUGGABLE: false,
         MOZ_ANDROID_GECKOVIEW_LITE: false,
         MOZ_ANDROID_HLS_SUPPORT: true,
         MOZ_ANDROID_FAT_AAR_ARCHITECTURES: '',
