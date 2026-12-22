@@ -5,8 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 构建成功后用 gh release create 发行 APK，需要写权限
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ella-android-${{ github.ref }}
@@ -14,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: 阶段1最小构建 arm64
+    name: 正式版构建 arm64
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
@@ -23,6 +24,31 @@ jobs:
     steps:
       - name: 检出 Ella
         uses: actions/checkout@v4
+
+      # 加密 keystore 的 base64 随仓库 patches/ella-release.keystore.b64 分发
+      # （PKCS12 本身强密码加密），只需一个 Secret 存密码，别名固定 Ella。
+      - name: 检查签名 Secret 是否配置
+        env:
+          ELLA_KEYSTORE_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ELLA_KEYSTORE_PASSWORD" ]; then
+            echo "::error::签名未配置：缺少 Secret ELLA_KEYSTORE_PASSWORD，请在仓库 Settings → Secrets and variables → Actions 添加后再构建"
+            exit 1
+          fi
+          test -s patches/ella-release.keystore.b64 || {
+            echo "::error::签名未配置：仓库缺 patches/ella-release.keystore.b64"; exit 1; }
+          echo "签名配置齐全"
+
+      - name: 读取版本号
+        id: version
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source upstream.lock
+          test -n "$focus_version"
+          echo "version=$focus_version" >> "$GITHUB_OUTPUT"
+          echo "版本号：$focus_version（上游 $upstream_tag）"
 
       - name: 释放磁盘并记录资源
         run: |
@@ -39,6 +65,24 @@ jobs:
           distribution: temurin
           java-version: "25"
 
+      - name: 还原签名密钥并校验
+        env:
+          ELLA_KEYSTORE_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/ella-release.keystore"
+          base64 -d patches/ella-release.keystore.b64 > "$keystore"
+          chmod 600 "$keystore"
+          echo "ELLA_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+          cert="$(keytool -list -v -keystore "$keystore" -storetype PKCS12 \
+            -storepass "$ELLA_KEYSTORE_PASSWORD" -alias Ella)"
+          echo "$cert" | grep -E 'Alias name|Owner:|Valid from'
+          if ! echo "$cert" | grep -q 'Owner: CN=Ella'; then
+            echo "::error::签名不一致：keystore 证书不是 CN=Ella，请检查 patches/ella-release.keystore.b64 是否为 Ella 固定签名"
+            exit 1
+          fi
+          echo "签名密钥校验通过：CN=Ella"
+
       - name: 接受 Android SDK 许可
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -50,11 +94,11 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ella-gradle-FIREFOX_162_0_2_RELEASE-${{ hashFiles('upstream.lock', 'patches/ella-mozconfig.gradle') }}
+          key: ella-gradle-FIREFOX_162_0_2_RELEASE-${{ hashFiles('upstream.lock', 'patches/ella-mozconfig.gradle', 'scripts/fetch-upstream.sh') }}
           restore-keys: |
             ella-gradle-FIREFOX_162_0_2_RELEASE-
 
-      - name: 稀疏取上游并应用最小补丁
+      - name: 稀疏取上游并应用补丁
         run: bash scripts/fetch-upstream.sh "$GITHUB_WORKSPACE/upstream"
 
       - name: 创建 Glean parser venv
@@ -64,33 +108,84 @@ jobs:
           upstream/objdir-ella/glean-venv/bin/python -m pip install --disable-pip-version-check glean-parser==22.1.2
           upstream/objdir-ella/glean-venv/bin/python -c "import glean_parser; print('glean_parser import OK')"
 
-      - name: 构建 Focus arm64 Debug APK
+      # release 变体 assembleFocusRelease：包名 org.mozilla.focus，
+      # 上游默认开启 R8 minify + shrinkResources（勿传 -PdisableOptimization）。
+      # versionName 上游只认 -PversionName 属性，不传则为空，故从 upstream.lock 注入。
+      # 签名由 fetch-upstream.sh 补丁5 读 ELLA_* 环境变量注入 signingConfigs.ella。
+      - name: 构建 Ella arm64 正式版 APK
         working-directory: upstream/mobile/android/focus-android
+        env:
+          ELLA_KEYSTORE_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
+          ELLA_KEY_ALIAS: Ella
+          ELLA_KEY_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
+          ELLA_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          ./gradlew :app:assembleFocusDebug \
+          ./gradlew :app:assembleFocusRelease \
+            -PversionName="$ELLA_VERSION" \
             --parallel --max-workers=4 --build-cache --configure-on-demand \
-            -x lint -x test -x testFocusDebugUnitTest \
+            -x lint -x test -x testFocusReleaseUnitTest \
             --stacktrace
 
       - name: 校验 APK
+        id: verify
+        env:
+          ELLA_VERSION: ${{ steps.version.outputs.version }}
         run: |
           set -euo pipefail
-          apk="$(find upstream -path '*outputs/apk*' -name '*.apk' | head -1)"
+          apk="$(find upstream -path '*outputs/apk/focus/release*' -name '*.apk' | sort | head -1)"
           test -n "$apk"
           echo "APK 路径：$apk"
           ls -lh "$apk"
           aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)"
-          "$aapt2" dump badging "$apk" | head -5
+          badging="$("$aapt2" dump badging "$apk")"
+          echo "$badging" | head -5
+          echo "$badging" | grep -q "package: name='org.mozilla.focus'" || {
+            echo "::error::包名不一致：期望 org.mozilla.focus"; exit 1; }
+          echo "$badging" | grep -q "versionName='$ELLA_VERSION'" || {
+            echo "::error::版本号不一致：期望 $ELLA_VERSION"; exit 1; }
+          if echo "$badging" | grep -q 'application-debuggable'; then
+            echo "::error::APK 是 debuggable，不是正式版"; exit 1
+          fi
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)"
-          "$apksigner" verify --print-certs "$apk" | head -5
+          certs="$("$apksigner" verify --print-certs "$apk")"
+          echo "$certs" | head -5
+          if ! echo "$certs" | grep -q 'CN=Ella'; then
+            echo "::error::签名不一致：APK 证书不是 CN=Ella，拒绝发行（可能签名未配置或 Secret 填错）"
+            exit 1
+          fi
+          echo "签名校验通过：CN=Ella"
           unzip -l "$apk" | grep -E 'lib/[^/]+/' | awk '{print $4}' | cut -d/ -f2 | sort -u
-          sha256sum "$apk"
-          cp "$apk" ella-focus-arm64-v8a.apk
+          apk_file="Ella-$ELLA_VERSION-arm64-v8a.apk"
+          cp "$apk" "$apk_file"
+          sha256="$(sha256sum "$apk_file" | cut -d' ' -f1)"
+          echo "SHA256：$sha256"
+          echo "apk_file=$apk_file" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
 
-      - name: 上传 APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ella-focus-arm64-v8a
-          path: ella-focus-arm64-v8a.apk
-          retention-days: 1
-          if-no-files-found: error
+      - name: 发行到 GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ELLA_VERSION: ${{ steps.version.outputs.version }}
+          APK_FILE: ${{ steps.verify.outputs.apk_file }}
+          APK_SHA256: ${{ steps.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          date_tag="$(date -u +%Y%m%d)"
+          tag="ella-v$ELLA_VERSION-$date_tag-$GITHUB_RUN_NUMBER"
+          title="Ella $ELLA_VERSION ($date_tag #$GITHUB_RUN_NUMBER)"
+          cat > release-notes.md <<EOF
+          Ella 正式版 arm64-v8a
+
+          - 版本：$ELLA_VERSION
+          - 包名：org.mozilla.focus
+          - 签名：CN=Ella（固定签名，可覆盖升级）
+          - 提交：$GITHUB_SHA
+          - SHA256：$APK_SHA256
+          EOF
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$APK_FILE" --clobber
+          else
+            gh release create "$tag" "$APK_FILE" \
+              --title "$title" --notes-file release-notes.md --target "$GITHUB_SHA"
+          fi
+          echo "已发行：$tag"
