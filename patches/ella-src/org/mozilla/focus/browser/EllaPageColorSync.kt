@@ -49,7 +49,7 @@ object EllaPageColorSync {
         if (initialized) return
         initialized = true
 
-        val runtime = runCatching { EngineProvider.getOrCreateRuntime(context.applicationContext) }.getOrElse { Log.e(TAG, "runtime", it); return }
+        val runtime = EngineProvider.getOrCreateRuntime(context.applicationContext)
         runtime.webExtensionController
             .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
             .then(
