@@ -49,7 +49,7 @@ object EllaPageColorSync {
         if (initialized) return
         initialized = true
 
-        val runtime = GeckoRuntime.getDefault(context.applicationContext)
+        val runtime = runCatching { GeckoRuntime.getDefault(context.applicationContext) }.getOrElse { Log.e(TAG, "runtime", it); return }
         runtime.webExtensionController
             .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
             .then(
