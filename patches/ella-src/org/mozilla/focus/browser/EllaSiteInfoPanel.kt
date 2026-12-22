@@ -94,7 +94,7 @@ class EllaSiteInfoPanel(
             }
         val faviconView =
             ImageView(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(24))
                 if (favicon != null) {
                     setImageBitmap(favicon)
                 } else {
@@ -128,25 +128,17 @@ class EllaSiteInfoPanel(
                 EllaConnectionState.SECURE ->
                     iconsR.drawable.mozac_ic_lock_24 to "连接是安全的"
                 EllaConnectionState.INSECURE ->
-                    R.drawable.ella_ic_warning_solid to "连接不安全"
+                    iconsR.drawable.mozac_ic_warning_24 to "连接不安全"
                 EllaConnectionState.UNKNOWN ->
                     iconsR.drawable.mozac_ic_globe_24 to "正在确认连接安全性"
             }
-        val insecure = connectionState == EllaConnectionState.INSECURE
         root.addView(
             row(
                 iconRes = connectionIcon,
                 title = connectionTitle,
-                subtitle =
-                    if (insecure) {
-                        "请勿在此网站上输入任何敏感信息（例如密码或信用卡信息），因为攻击者可能会盗取这些信息。"
-                    } else {
-                        null
-                    },
+                subtitle = null,
                 primaryText = primaryText,
                 secondaryText = secondaryText,
-                iconTint = if (insecure) 0 else primaryText,
-                linkText = if (insecure) "了解详情" else null,
             ) {
                 dismiss()
                 onConnectionClick()
@@ -155,7 +147,7 @@ class EllaSiteInfoPanel(
         root.addView(divider(secondaryText))
         root.addView(
             row(
-                iconRes = R.drawable.ella_ic_cookie_solid,
+                iconRes = iconsR.drawable.mozac_ic_cookies_24,
                 title = "Cookie 和网站数据",
                 subtitle = cookieSummary,
                 primaryText = primaryText,
@@ -165,19 +157,17 @@ class EllaSiteInfoPanel(
                 onCookieClick()
             }
         )
-        if (!insecure) {
-            root.addView(divider(secondaryText))
-            root.addView(
-                row(
-                    iconRes = iconsR.drawable.mozac_ic_history_24,
+        root.addView(divider(secondaryText))
+        root.addView(
+            row(
+                iconRes = iconsR.drawable.mozac_ic_history_24,
                 title = "上次访问时间：本次浏览",
                 subtitle = null,
                 primaryText = primaryText,
                 secondaryText = secondaryText,
-                    onClick = null,
-                )
+                onClick = null,
             )
-        }
+        )
 
         setContentView(root)
         setCanceledOnTouchOutside(true)
@@ -206,8 +196,6 @@ class EllaSiteInfoPanel(
         subtitle: String?,
         primaryText: Int,
         secondaryText: Int,
-        iconTint: Int = primaryText,
-        linkText: String? = null,
         onClick: (() -> Unit)?,
     ): View {
         val row =
@@ -235,7 +223,7 @@ class EllaSiteInfoPanel(
             ImageView(context).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
                 setImageDrawable(AppCompatResources.getDrawable(context, iconRes))
-                if (iconTint != 0) setColorFilter(iconTint)
+                setColorFilter(primaryText)
             }
         val texts =
             LinearLayout(context).apply {
@@ -261,17 +249,6 @@ class EllaSiteInfoPanel(
                     textSize = 16f
                     setTextColor(secondaryText)
                     setPadding(0, dp(4), 0, 0)
-                }
-            )
-        }
-        if (linkText != null) {
-            texts.addView(
-                TextView(context).apply {
-                    text = linkText
-                    textSize = 16f
-                    setTextColor(0xFF7AB8FF.toInt())
-                    paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
-                    setPadding(0, dp(6), 0, 0)
                 }
             )
         }
