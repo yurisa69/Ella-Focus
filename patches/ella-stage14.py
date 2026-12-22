@@ -264,7 +264,6 @@ remove_lines(components, [
 app = kt("FocusApplication.kt")
 remove_lines(app, [
     "components.crashReporter.install(this)",
-    "            initializeNimbus()",
     "            initializeTelemetry()",
     "ProfilerMarkerFactProcessor.create",
     "            initializeRemoteSettingsSupport()",
@@ -276,6 +275,7 @@ remove_lines(app, [
     "import org.mozilla.focus.nimbus.FocusNimbus",
     "import org.mozilla.focus.telemetry.ProfilerMarkerFactProcessor",
 ], "FocusApplication 遥测调用", minimum=10)
+patch(app, "            initializeNimbus()", "            beginSetupMegazord()", "保留密码库初始化")
 remove_braced(app, "    protected open fun initializeNimbus() {", "initializeNimbus 函数")
 remove_braced(app, "    protected open fun initializeTelemetry() {", "initializeTelemetry 函数")
 remove_braced(app, "    private fun initializeRemoteSettingsSupport() {", "initializeRemoteSettingsSupport 函数")
