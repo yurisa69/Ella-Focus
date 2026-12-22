@@ -15,3 +15,26 @@ assert s.count(old) == 1, "download channel importance anchor"
 s = s.replace(old, "NotificationManager.IMPORTANCE_DEFAULT,")
 F.write_text(s)
 print("补丁OK 下载通知渠道默认重要性")
+
+# 下载通知渠道在应用启动时就创建，系统通知类别里能看到下载一项，
+# 不等第一次下载。渠道 ID 与 feature-downloads 一致。
+APP = ROOT / "mobile/android/focus-android/app/src/main/java/org/mozilla/focus/FocusApplication.kt"
+a = APP.read_text()
+anchor = "        super.onCreate()"
+assert a.count(anchor) >= 1, "FocusApplication onCreate anchor"
+channel_code = anchor + """
+        run {
+            val manager =
+                getSystemService(android.app.NotificationManager::class.java)
+            manager?.createNotificationChannel(
+                android.app.NotificationChannel(
+                    "mozac.feature.downloads.generic",
+                    "下载",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT,
+                )
+            )
+        }"""
+if "mozac.feature.downloads.generic" not in a:
+    a = a.replace(anchor, channel_code, 1)
+    APP.write_text(a)
+print("补丁OK 下载通知渠道启动创建")

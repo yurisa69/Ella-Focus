@@ -1304,7 +1304,7 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                     if (node.guid in selection) {
                                         MaterialTheme.colorScheme.secondaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.background
+                                        Color.Transparent
                                     },
                                 )
                                 .combinedClickable(
@@ -1366,7 +1366,7 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         if (selected) {
                             MaterialTheme.colorScheme.secondaryContainer
                         } else {
-                            MaterialTheme.colorScheme.background
+                            Color.Transparent
                         },
                     )
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick)
