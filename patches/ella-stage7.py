@@ -383,7 +383,7 @@ patch(
          强调色保留 Focus 的 accentBright 粉色，与深色档一致。 -->
     <style name="AppTheme.Oled" parent="AppTheme">
         <item name="android:windowBackground">@color/ella_oled_background</item>
-        <item name="android:colorBackground">@color/ella_oled_background</item>
+        <!-- colorBackground 是 Material attr，无 android: 前缀，见下方 Material 段 -->
         <item name="android:navigationBarColor">@color/ella_oled_background</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="colorPrimary">@color/ella_oled_surface</item>
@@ -426,8 +426,9 @@ patch(
         <item name="secondaryText">@color/ella_oled_on_surface_variant</item>
         <item name="android:textColorPrimary">@color/ella_oled_on_surface</item>
         <item name="android:textColorSecondary">@color/ella_oled_on_surface_variant</item>
+        <!-- colorControlNormal 是 Material/AppCompat attr，无 android: 前缀，
+             与 AppTheme 现有写法一致 -->
         <item name="colorControlNormal">@color/ella_oled_on_surface</item>
-        <item name="android:colorControlNormal">@color/ella_oled_on_surface</item>
         <item name="mozac_primary_text_color">@color/ella_oled_on_surface</item>
         <item name="mozac_caption_text_color">@color/ella_oled_on_surface_variant</item>
         <item name="mozac_widget_favicon_background_color">@color/ella_oled_surface_container_high</item>
