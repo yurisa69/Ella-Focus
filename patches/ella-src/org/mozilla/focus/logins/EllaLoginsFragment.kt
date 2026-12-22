@@ -3,7 +3,6 @@ package org.mozilla.focus.logins
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -31,6 +30,20 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
     private var unlocked by mutableStateOf(false)
     private var authError by mutableStateOf("")
     private var auth: BiometricPromptAuth? = null
+    private var importTick by mutableStateOf(0)
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val text = runCatching { requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull()
+            var count = 0
+            text?.lines()?.drop(1)?.forEach { line ->
+                val cols = parseCsv(line)
+                if (cols.size >= 4 && cols[1].isNotBlank() && cols[3].isNotEmpty()) {
+                    runCatching { requireComponents.passwordsStorage.add(LoginEntry(cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
+                }
+            }
+            Toast.makeText(requireContext(), "已导入 $count 条密码", Toast.LENGTH_LONG).show(); importTick++
+        }
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -64,26 +77,13 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
         var editing by remember { mutableStateOf<Login?>(null) }
         var adding by remember { mutableStateOf(false) }
         var tick by remember { mutableIntStateOf(0) }
-        LaunchedEffect(tick) {
+        LaunchedEffect(tick, importTick) {
             logins = runCatching { requireComponents.passwordsStorage.list() }.getOrDefault(emptyList())
-        }
-        val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) lifecycleScope.launch {
-                val text = runCatching { requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull()
-                var count = 0
-                text?.lines()?.drop(1)?.forEach { line ->
-                    val cols = parseCsv(line)
-                    if (cols.size >= 4 && cols[1].isNotBlank() && cols[3].isNotEmpty()) {
-                        runCatching { requireComponents.passwordsStorage.add(LoginEntry(cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
-                    }
-                }
-                Toast.makeText(requireContext(), "已导入 $count 条密码", Toast.LENGTH_LONG).show(); tick++
-            }
         }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("已保存的密码", style = MaterialTheme.typography.titleLarge)
-                Row { Button(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "*/*")) }) { Text("导入") }; Spacer(Modifier.width(8.dp)); Button(onClick = { adding = true }) { Text("添加") } }
+                Row { Button(onClick = { importLauncher.launch(arrayOf("*/*")) }) { Text("导入") }; Spacer(Modifier.width(8.dp)); Button(onClick = { adding = true }) { Text("添加") } }
             }
             if (logins.isEmpty()) Text("暂无已保存的密码", Modifier.padding(16.dp))
             LazyColumn {
