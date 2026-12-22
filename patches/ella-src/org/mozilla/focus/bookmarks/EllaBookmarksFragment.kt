@@ -107,6 +107,9 @@ class EllaBookmarksFragment : BaseComposeFragment() {
 
     override val titleText: String = "书签"
 
+    // Brave 布局单层顶栏：关外层 FocusTopAppBar，用自带 Header。
+    override val showTopBar: Boolean = false
+
     private val snackbarHostState = SnackbarHostState()
 
     private data class Crumb(val guid: String, val title: String)
@@ -929,6 +932,19 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(
+                    onClick = {
+                        if (!handleInternalBack()) {
+                            activity?.onBackPressedDispatcher?.onBackPressed()
+                        }
+                    },
+                ) {
+                    Icon(
+                        imageVector = BackIcon,
+                        contentDescription = "返回",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
                 Text(
                     text = path.last().title,
                     modifier = Modifier.weight(1f),
@@ -1735,6 +1751,13 @@ private val MoreIcon: ImageVector =
             circle(12f, 19f, 1.6f)
         }
     }.build()
+
+private val BackIcon: ImageVector =
+    strokeIcon("EllaBack") {
+        moveTo(15f, 5f)
+        lineTo(8f, 12f)
+        lineTo(15f, 19f)
+    }
 
 private val SearchIcon: ImageVector =
     strokeIcon("EllaSearch") {
