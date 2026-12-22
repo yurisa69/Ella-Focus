@@ -38,7 +38,7 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
             text?.lines()?.drop(1)?.forEach { line ->
                 val cols = parseCsv(line.trim().trim('\uFEFF'))
                 if (cols.size >= 4 && cols[1].isNotBlank() && cols[3].isNotEmpty()) {
-                    runCatching { requireComponents.passwordsStorage.add(LoginEntry(if (cols[1].contains("://")) cols[1] else "https://" + cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
+                    runCatching { requireComponents.passwordsStorage.add(LoginEntry(origin = if (cols[1].contains("://")) cols[1] else "https://" + cols[1], formActionOrigin = if (cols[1].contains("://")) cols[1] else "https://" + cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
                 }
             }
             Toast.makeText(requireContext(), "已导入 $count 条密码", Toast.LENGTH_LONG).show(); importTick++
@@ -98,7 +98,7 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
         }
         if (adding) LoginDialog(null, { adding = false }) { origin, user, pass ->
             lifecycleScope.launch {
-                runCatching { requireComponents.passwordsStorage.add(LoginEntry(origin, username = user, password = pass)) }
+                runCatching { requireComponents.passwordsStorage.add(LoginEntry(origin = origin, formActionOrigin = origin, username = user, password = pass)) }
                     .onFailure { Toast.makeText(requireContext(), "保存失败", Toast.LENGTH_SHORT).show() }
                 adding = false; tick++
             }
