@@ -34,12 +34,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
@@ -57,7 +60,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathBuilder
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +100,7 @@ import org.mozilla.focus.state.AppAction
  * 文件夹树导航（含桌面书签根）、搜索、五种排序、多选批量移动/删除/分享、
  * 新增/编辑书签与文件夹、选择文件夹、打开全部、官方 HTML 导入、
  * 自写 HTML 导出（读官方树）。同步、遥测、私密锁不接入：书签只存本机，
- * 一键清除浏览数据不清书签（页内与设置副标题均已写清）。
+ * 一键清除浏览数据不清书签（设置副标题已写清）。界面照 Brave 书签页布局。
  * 旧自写书签数据不迁移，本页从 Places 空库开始。
  */
 class EllaBookmarksFragment : BaseComposeFragment() {
@@ -632,10 +644,12 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         val visible =
             if (searchQuery.isNotBlank()) ui?.searchResults.orEmpty() else ui?.children.orEmpty()
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Header(
-                    totalCount = ui?.totalCount,
                     onSortSelected = { applySort(it) },
                     onAddBookmark = {
                         editTarget =
@@ -741,12 +755,6 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         }
                     }
                 }
-                Text(
-                    text = "书签只存本机，一键清除浏览数据不会删除书签",
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -905,7 +913,6 @@ class EllaBookmarksFragment : BaseComposeFragment() {
 
     @Composable
     private fun Header(
-        totalCount: Int?,
         onSortSelected: (Sort) -> Unit,
         onAddBookmark: () -> Unit,
         onAddFolder: () -> Unit,
@@ -916,40 +923,44 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         var sortMenu by remember { mutableStateOf(false) }
         var addMenu by remember { mutableStateOf(false) }
         var moreMenu by remember { mutableStateOf(false) }
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = path.last().title,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text =
-                            if (totalCount == null) {
-                                "加载中…"
-                            } else {
-                                "共 $totalCount 个书签 · ${sort.label}"
-                            },
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth().height(56.dp).padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = path.last().title,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Box {
-                    TextButton(onClick = { sortMenu = true }) { Text("排序") }
+                    IconButton(onClick = { sortMenu = true }) {
+                        Icon(
+                            imageVector = SortIcon,
+                            contentDescription = "排序",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         Sort.entries.forEach { option ->
                             DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (option == sort) {
-                                            "✓ ${option.label}"
-                                        } else {
-                                            option.label
-                                        },
-                                    )
+                                text = { Text(option.label) },
+                                leadingIcon = {
+                                    if (option == sort) {
+                                        Icon(
+                                            imageVector = CheckIcon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    } else {
+                                        Spacer(modifier = Modifier.size(20.dp))
+                                    }
                                 },
                                 onClick = {
                                     sortMenu = false
@@ -960,12 +971,24 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     }
                 }
                 Box {
-                    TextButton(onClick = { addMenu = true }) {
-                        Text("＋", fontSize = 20.sp)
+                    IconButton(onClick = { addMenu = true }) {
+                        Icon(
+                            imageVector = NewIcon,
+                            contentDescription = "新建",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                     DropdownMenu(expanded = addMenu, onDismissRequest = { addMenu = false }) {
                         DropdownMenuItem(
                             text = { Text("新增书签") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = NewIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
                             onClick = {
                                 addMenu = false
                                 onAddBookmark()
@@ -973,6 +996,14 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         )
                         DropdownMenuItem(
                             text = { Text("新建文件夹") },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = FolderIcon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
                             onClick = {
                                 addMenu = false
                                 onAddFolder()
@@ -981,8 +1012,12 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     }
                 }
                 Box {
-                    TextButton(onClick = { moreMenu = true }) {
-                        Text("⋮", fontSize = 20.sp)
+                    IconButton(onClick = { moreMenu = true }) {
+                        Icon(
+                            imageVector = MoreIcon,
+                            contentDescription = "更多",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
                     }
                     DropdownMenu(expanded = moreMenu, onDismissRequest = { moreMenu = false }) {
                         DropdownMenuItem(
@@ -1014,38 +1049,82 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     }
                 }
             }
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(start = 14.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = SearchIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (searchQuery.isEmpty()) {
+                        Text(
+                            text = "搜索全部书签",
+                            fontSize = 16.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        textStyle =
+                            TextStyle(
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { searchQuery = "" },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = ClearIcon,
+                            contentDescription = "清除搜索",
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(8.dp))
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("搜索全部书签") },
-                singleLine = true,
-                trailingIcon =
-                    if (searchQuery.isNotEmpty()) {
-                        {
-                            TextButton(onClick = { searchQuery = "" }) { Text("清除") }
-                        }
-                    } else {
-                        null
-                    },
-            )
         }
     }
 
     @Composable
     private fun Breadcrumb(crumbs: List<Crumb>, onNavigate: (Int) -> Unit) {
+        if (crumbs.size <= 1) return
         Row(
             modifier =
                 Modifier.fillMaxWidth()
+                    .height(36.dp)
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             crumbs.forEachIndexed { index, crumb ->
                 if (index > 0) {
                     Text(
                         " › ",
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -1054,13 +1133,14 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     modifier =
                         Modifier.clickable { onNavigate(index) }
                             .padding(vertical = 4.dp),
+                    fontSize = 13.sp,
                     fontWeight =
                         if (index == crumbs.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
                     color =
                         if (index == crumbs.lastIndex) {
                             MaterialTheme.colorScheme.onSurface
                         } else {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                 )
             }
@@ -1077,11 +1157,24 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         onCancel: () -> Unit,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier =
+                Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = onCancel) { Text("✕") }
-            Text("已选 $selectedCount 项", modifier = Modifier.weight(1f))
+            IconButton(onClick = onCancel) {
+                Icon(
+                    imageVector = ClearIcon,
+                    contentDescription = "取消选择",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Text(
+                "已选 $selectedCount 项",
+                modifier = Modifier.weight(1f),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
             TextButton(onClick = onSelectAll) { Text("全选") }
             TextButton(onClick = onMove) { Text("移动") }
             TextButton(onClick = onShare) { Text("分享") }
@@ -1094,11 +1187,23 @@ class EllaBookmarksFragment : BaseComposeFragment() {
     @Composable
     private fun EmptyState(searching: Boolean, onImport: () -> Unit, onAdd: () -> Unit) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier.padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    imageVector = if (searching) SearchIcon else FolderIcon,
+                    contentDescription = null,
+                    modifier = Modifier.size(64.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = if (searching) "没有找到「$searchQuery」" else "还没有书签",
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -1108,7 +1213,9 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         } else {
                             "在网页菜单点「加入书签」，或导入已有的书签文件"
                         },
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                 )
                 if (!searching) {
                     Spacer(modifier = Modifier.height(16.dp))
@@ -1134,6 +1241,13 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     Row(
                         modifier =
                             Modifier.fillMaxWidth()
+                                .background(
+                                    if (node.guid in selection) {
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.background
+                                    },
+                                )
                                 .combinedClickable(
                                     onClick = {
                                         if (selection.isNotEmpty()) {
@@ -1142,15 +1256,9 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                     },
                                     onLongClick = { toggleSelection(node.guid) },
                                 )
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (selection.isNotEmpty()) {
-                            Checkbox(
-                                checked = node.guid in selection,
-                                onCheckedChange = { toggleSelection(node.guid) },
-                            )
-                        }
                         HorizontalDivider(modifier = Modifier.weight(1f))
                     }
                 } else {
@@ -1190,40 +1298,65 @@ class EllaBookmarksFragment : BaseComposeFragment() {
     ) {
         var menu by remember(node.guid) { mutableStateOf(false) }
         val isFolder = node.type == BookmarkNodeType.FOLDER
+        val selected = node.guid in selection
         Row(
             modifier =
                 Modifier.fillMaxWidth()
+                    .height(64.dp)
+                    .background(
+                        if (selected) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.background
+                        },
+                    )
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (selection.isNotEmpty() && !isRoot(node.guid)) {
-                Checkbox(
-                    checked = node.guid in selection,
-                    onCheckedChange = { toggleSelection(node.guid) },
-                )
-            }
             Box(
                 modifier =
                     Modifier.size(40.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            },
+                        ),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text =
-                        if (isFolder) {
-                            "📁"
-                        } else {
-                            friendlyTitle(node).firstOrNull()?.uppercase() ?: "?"
-                        },
-                    fontSize = if (isFolder) 20.sp else 16.sp,
-                )
+                when {
+                    selected ->
+                        Icon(
+                            imageVector = CheckIcon,
+                            contentDescription = "已选中",
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    isFolder ->
+                        Icon(
+                            imageVector = FolderIcon,
+                            contentDescription = null,
+                            modifier = Modifier.size(22.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    else ->
+                        Text(
+                            text = friendlyTitle(node).firstOrNull()?.uppercase() ?: "?",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                }
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = friendlyTitle(node),
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1234,81 +1367,91 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         } else {
                             node.url.orEmpty()
                         },
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Box {
-                TextButton(onClick = { menu = true }) { Text("⋮", fontSize = 20.sp) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    if (!isFolder) {
-                        DropdownMenuItem(
-                            text = { Text("在新标签打开") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.OPEN_NEW_TAB)
-                            },
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text("打开全部书签") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.OPEN_ALL)
-                            },
+            if (selection.isNotEmpty()) {
+                Spacer(modifier = Modifier.width(48.dp))
+            } else {
+                Box {
+                    IconButton(onClick = { menu = true }) {
+                        Icon(
+                            imageVector = MoreIcon,
+                            contentDescription = "更多操作",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (!isRoot(node.guid)) {
-                        DropdownMenuItem(
-                            text = { Text(if (isFolder) "编辑文件夹" else "编辑") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.EDIT)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("移动到…") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.MOVE)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("选择") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.SELECT)
-                            },
-                        )
-                    }
-                    if (!isFolder) {
-                        DropdownMenuItem(
-                            text = { Text("分享") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.SHARE)
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text("复制网址") },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.COPY)
-                            },
-                        )
-                    }
-                    if (!isRoot(node.guid)) {
-                        DropdownMenuItem(
-                            text = {
-                                Text("删除", color = MaterialTheme.colorScheme.error)
-                            },
-                            onClick = {
-                                menu = false
-                                onMenuAction(MenuAction.DELETE)
-                            },
-                        )
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        if (!isFolder) {
+                            DropdownMenuItem(
+                                text = { Text("在新标签打开") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.OPEN_NEW_TAB)
+                                },
+                            )
+                        } else {
+                            DropdownMenuItem(
+                                text = { Text("打开全部书签") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.OPEN_ALL)
+                                },
+                            )
+                        }
+                        if (!isRoot(node.guid)) {
+                            DropdownMenuItem(
+                                text = { Text(if (isFolder) "编辑文件夹" else "编辑") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.EDIT)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("移动到…") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.MOVE)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("选择") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.SELECT)
+                                },
+                            )
+                        }
+                        if (!isFolder) {
+                            DropdownMenuItem(
+                                text = { Text("分享") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.SHARE)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("复制网址") },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.COPY)
+                                },
+                            )
+                        }
+                        if (!isRoot(node.guid)) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text("删除", color = MaterialTheme.colorScheme.error)
+                                },
+                                onClick = {
+                                    menu = false
+                                    onMenuAction(MenuAction.DELETE)
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -1476,18 +1619,34 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                 Row(
                                     modifier =
                                         Modifier.fillMaxWidth()
+                                            .height(64.dp)
                                             .clickable { onPick(choice.guid) }
-                                            .padding(
-                                                start = (choice.depth * 20).dp,
-                                                top = 10.dp,
-                                                bottom = 10.dp,
-                                            ),
+                                            .padding(start = (choice.depth * 20).dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("📁")
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Box(
+                                        modifier =
+                                            Modifier.size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    MaterialTheme.colorScheme
+                                                        .surfaceContainerHighest,
+                                                ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = FolderIcon,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(22.dp),
+                                            tint =
+                                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(16.dp))
                                     Text(
                                         choice.title,
+                                        fontSize = 16.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -1511,3 +1670,101 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         const val DESKTOP_VIRTUAL_GUID = "ella-desktop-root"
     }
 }
+
+// ---- 手写矢量图标（不引 material-icons 依赖，颜色由调用处 tint 走 colorScheme）----
+
+private fun strokeIcon(name: String, block: PathBuilder.() -> Unit): ImageVector =
+    ImageVector.Builder(
+        name = name,
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 1.8f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+            pathBuilder = block,
+        )
+    }.build()
+
+private fun PathBuilder.circle(cx: Float, cy: Float, r: Float) {
+    moveTo(cx - r, cy)
+    arcTo(r, r, 0f, true, true, cx + r, cy)
+    arcTo(r, r, 0f, true, true, cx - r, cy)
+    close()
+}
+
+private val SortIcon: ImageVector =
+    strokeIcon("EllaSort") {
+        moveTo(4f, 6f)
+        horizontalLineTo(14f)
+        moveTo(4f, 12f)
+        horizontalLineTo(11f)
+        moveTo(4f, 18f)
+        horizontalLineTo(8f)
+        moveTo(17f, 5f)
+        verticalLineTo(18f)
+        moveTo(13.5f, 14.5f)
+        lineTo(17f, 18f)
+        lineTo(20.5f, 14.5f)
+    }
+
+private val NewIcon: ImageVector =
+    strokeIcon("EllaNew") {
+        moveTo(12f, 5f)
+        verticalLineTo(19f)
+        moveTo(5f, 12f)
+        horizontalLineTo(19f)
+    }
+
+private val MoreIcon: ImageVector =
+    ImageVector.Builder(
+        name = "EllaMore",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            circle(12f, 5f, 1.6f)
+            circle(12f, 12f, 1.6f)
+            circle(12f, 19f, 1.6f)
+        }
+    }.build()
+
+private val SearchIcon: ImageVector =
+    strokeIcon("EllaSearch") {
+        circle(11f, 11f, 6.5f)
+        moveTo(15.8f, 15.8f)
+        lineTo(20f, 20f)
+    }
+
+private val FolderIcon: ImageVector =
+    strokeIcon("EllaFolder") {
+        moveTo(3f, 6.5f)
+        horizontalLineTo(9f)
+        lineTo(11f, 9f)
+        horizontalLineTo(21f)
+        verticalLineTo(18f)
+        horizontalLineTo(3f)
+        close()
+    }
+
+private val CheckIcon: ImageVector =
+    strokeIcon("EllaCheck") {
+        moveTo(5f, 12.5f)
+        lineTo(10f, 17.5f)
+        lineTo(19f, 6.5f)
+    }
+
+private val ClearIcon: ImageVector =
+    strokeIcon("EllaClear") {
+        moveTo(6f, 6f)
+        lineTo(18f, 18f)
+        moveTo(18f, 6f)
+        lineTo(6f, 18f)
+    }
