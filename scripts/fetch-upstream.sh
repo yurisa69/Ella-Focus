@@ -99,6 +99,16 @@ echo "阶段3扩展补丁已应用"
 python3 "$ROOT/patches/ella-stage4.py"
 echo "阶段4补丁已应用"
 
+# 补丁7：阶段5 谷歌图标/狐狸26/圆形标签/圆角/书签管理
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/bookmarks
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/bookmarks/*.kt \
+  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/bookmarks/
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/tabs
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/tabs/*.kt \
+  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/tabs/
+python3 "$ROOT/patches/ella-stage5.py"
+echo "阶段5补丁已应用"
+
 # 补丁5：release 固定签名注入（只动构建配置）。
 # 上游 release 默认借 signingConfigs.debug（官方包由外部服务签名），
 # 无环境变量/属性入口读自定义 keystore，故在 app/build.gradle 末尾追加
