@@ -364,4 +364,19 @@ patch(
     "Ella 文案",
 )
 
+# 10. feature-addons 布局主题 attr：Focus AppTheme 未定义 mozac_* 四项，
+# 推荐列表行 inflate 时 textColor 解析 ?attr/mozac_primary_text_color 抛
+# UnsupportedOperationException 闪退（Fenix 主题有这四项，Focus 漏了）。
+patch(
+    FOCUS / "app/src/main/res/values/styles.xml",
+    '        <item name="primaryText">@color/primaryText</item>',
+    """        <item name="primaryText">@color/primaryText</item>
+        <item name="android:textColorPrimary">@color/primaryText</item>
+        <item name="mozac_primary_text_color">@color/primaryText</item>
+        <item name="mozac_caption_text_color">@color/secondaryText</item>
+        <item name="mozac_widget_favicon_background_color">@color/settings_background</item>
+        <item name="mozac_widget_favicon_border_color">@color/secondaryText</item>""",
+    "AppTheme mozac 主题 attr",
+)
+
 print("阶段3补丁全部应用完成")
