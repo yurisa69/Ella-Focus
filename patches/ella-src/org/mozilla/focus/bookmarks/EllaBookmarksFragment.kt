@@ -15,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
@@ -76,6 +77,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
+import mozilla.components.browser.icons.compose.Placeholder
+import mozilla.components.browser.icons.compose.WithIcon
+import org.mozilla.focus.ext.requireComponents
 import org.mozilla.focus.ext.settings
 import java.net.URI
 import java.text.SimpleDateFormat
@@ -1387,17 +1391,11 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         .background(
                             when {
                                 selected -> MaterialTheme.colorScheme.primary
-                                // 文件夹圆底深色主题用深紫，衬实心浅色文件夹
-                                isFolder ->
-                                    if (
-                                        isSystemInDarkTheme() &&
-                                            !LocalContext.current.settings.oledThemeSelected
-                                    ) {
-                                        Color(0xFF2E2860)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerLow
-                                    }
-                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                // 文件夹与网站头像圆底同色，深色主题用深紫
+                                isSystemInDarkTheme() &&
+                                    !LocalContext.current.settings.oledThemeSelected ->
+                                    Color(0xFF2E2860)
+                                else -> MaterialTheme.colorScheme.surfaceContainerLow
                             },
                         ),
                 contentAlignment = Alignment.Center,
@@ -1417,13 +1415,37 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                             modifier = Modifier.size(24.dp),
                             tint = MaterialTheme.colorScheme.onSurface,
                         )
-                    else ->
-                        Text(
-                            text = friendlyTitle(node).firstOrNull()?.uppercase() ?: "?",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    else -> {
+                        val url = node.url.orEmpty()
+                        if (url.isNotBlank()) {
+                            // 官方图标组件自动获取网站头像并缓存，一键清除不清
+                            requireComponents.icons.LoadableImage(url = url) {
+                                Placeholder {
+                                    Text(
+                                        text =
+                                            friendlyTitle(node).firstOrNull()?.uppercase() ?: "?",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                WithIcon { icon ->
+                                    Image(
+                                        painter = icon.painter,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(28.dp).clip(CircleShape),
+                                    )
+                                }
+                            }
+                        } else {
+                            Text(
+                                text = friendlyTitle(node).firstOrNull()?.uppercase() ?: "?",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
             Spacer(modifier = Modifier.width(16.dp))
