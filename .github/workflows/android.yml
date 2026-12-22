@@ -123,7 +123,7 @@ jobs:
           ./gradlew :app:assembleFocusRelease \
             -PversionName="$ELLA_VERSION" \
             --parallel --max-workers=4 --build-cache --configure-on-demand \
-            -x lint -x test -x testFocusReleaseUnitTest \
+            -x lint -x test \
             --stacktrace
 
       - name: 校验 APK
