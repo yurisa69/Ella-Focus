@@ -38,3 +38,16 @@ if "mozac.feature.downloads.generic" not in a:
     a = a.replace(anchor, channel_code, 1)
     APP.write_text(a)
 print("补丁OK 下载通知渠道启动创建")
+
+# 底部安全区域透明，跟随页面颜色一体化，不再紫色一条
+STYLES = ROOT / "mobile/android/focus-android/app/src/main/res/values/styles.xml"
+st = STYLES.read_text()
+anchor = '<item name="android:windowBackground">@color/modal_background</item>'
+assert anchor in st, "AppTheme anchor"
+if "ella_nav_transparent" not in st:
+    st = st.replace(anchor, anchor + """
+        <!-- ella_nav_transparent -->
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:enforceNavigationBarContrast">false</item>""", 1)
+    STYLES.write_text(st)
+print("补丁OK 底部导航透明")
