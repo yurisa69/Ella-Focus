@@ -1114,7 +1114,14 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         .padding(horizontal = 16.dp)
                         .height(44.dp)
                         .clip(RoundedCornerShape(22.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .background(
+                            when {
+                                LocalContext.current.settings.oledThemeSelected ->
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                isSystemInDarkTheme() -> Color(0xFF2E2860)
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                            }
+                        )
                         .padding(start = 14.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1131,7 +1138,7 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                 ) {
                     if (searchQuery.isEmpty()) {
                         Text(
-                            text = "搜索全部书签",
+                            text = "搜索书签",
                             fontSize = 16.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -1380,8 +1387,16 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         .background(
                             when {
                                 selected -> MaterialTheme.colorScheme.primary
-                                // 文件夹圆底比卡片面深一档，衬实心浅色文件夹
-                                isFolder -> MaterialTheme.colorScheme.surfaceContainerLow
+                                // 文件夹圆底深色主题用深紫，衬实心浅色文件夹
+                                isFolder ->
+                                    if (
+                                        isSystemInDarkTheme() &&
+                                            !LocalContext.current.settings.oledThemeSelected
+                                    ) {
+                                        Color(0xFF2E2860)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerLow
+                                    }
                                 else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             },
                         ),
