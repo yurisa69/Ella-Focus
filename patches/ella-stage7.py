@@ -383,7 +383,7 @@ patch(
          强调色保留 Focus 的 accentBright 粉色，与深色档一致。 -->
     <style name="AppTheme.Oled" parent="AppTheme">
         <item name="android:windowBackground">@color/ella_oled_background</item>
-        <!-- colorBackground 是 Material attr，无 android: 前缀，见下方 Material 段 -->
+        <!-- 背景用框架 android:colorBackground；Material colorBackground 等 6 项 Focus 主题不存在，构建 #52 红叉已删，Compose 层 oledColorPalette 覆盖 -->
         <item name="android:navigationBarColor">@color/ella_oled_background</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="colorPrimary">@color/ella_oled_surface</item>
@@ -398,23 +398,18 @@ patch(
         <item name="colorOnTertiary">@color/novaGray80</item>
         <item name="colorTertiaryContainer">@color/ella_oled_tertiary_container</item>
         <item name="colorOnTertiaryContainer">@color/ella_oled_on_tertiary_container</item>
-        <item name="colorBackground">@color/ella_oled_background</item>
+        <item name="android:colorBackground">@color/ella_oled_background</item>
         <item name="colorOnBackground">@color/ella_oled_on_surface</item>
         <item name="colorSurface">@color/ella_oled_surface</item>
         <item name="colorOnSurface">@color/ella_oled_on_surface</item>
         <item name="colorSurfaceVariant">@color/ella_oled_surface_variant</item>
         <item name="colorOnSurfaceVariant">@color/ella_oled_on_surface_variant</item>
-        <item name="colorSurfaceTint">@color/novaGray50</item>
-        <item name="colorInverseSurface">@color/novaGray30</item>
-        <item name="colorInverseOnSurface">@color/novaGray80</item>
-        <item name="colorInversePrimary">@color/novaViolet70</item>
         <item name="colorError">@color/novaRed30</item>
         <item name="colorOnError">@color/novaGray80</item>
         <item name="colorErrorContainer">@color/ella_oled_error_container</item>
         <item name="colorOnErrorContainer">@color/ella_oled_on_error_container</item>
         <item name="colorOutline">@color/ella_oled_outline</item>
         <item name="colorOutlineVariant">@color/ella_oled_outline_variant</item>
-        <item name="colorScrim">@color/novaBlackA50</item>
         <item name="colorSurfaceBright">@color/ella_oled_surface_bright</item>
         <item name="colorSurfaceDim">@color/ella_oled_background</item>
         <item name="colorSurfaceContainer">@color/ella_oled_surface_container</item>
