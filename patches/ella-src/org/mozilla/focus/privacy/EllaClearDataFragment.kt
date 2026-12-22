@@ -22,17 +22,19 @@ class EllaClearDataFragment : BaseComposeFragment() {
         var cookies by remember { mutableStateOf(true) }
         var passwords by remember { mutableStateOf(false) }
         var autofill by remember { mutableStateOf(false) }
+        var cache by remember { mutableStateOf(false) }
         var confirm by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Text("选择要清理的数据", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(16.dp))
             CheckRow("Cookie 和网站数据", "清除后网站登录状态会失效", cookies) { cookies = it }
             CheckRow("已保存的密码", "删除本地保存的全部密码", passwords) { passwords = it }
+            CheckRow("缓存", "清除图片和网页文件，不影响登录", cache) { cache = it }
             CheckRow("自动填充表单数据", "删除保存的地址和银行卡", autofill) { autofill = it }
             Spacer(Modifier.height(24.dp))
             Button(
                 onClick = { confirm = true },
-                enabled = cookies || passwords || autofill,
+                enabled = cookies || passwords || autofill || cache,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("清理") }
         }
@@ -55,6 +57,10 @@ class EllaClearDataFragment : BaseComposeFragment() {
                                     ),
                                 )
                                 done.add("Cookie 和网站数据")
+                            }
+                            if (cache) {
+                                requireComponents.engine.clearData(Engine.BrowsingData.select(Engine.BrowsingData.ALL_CACHES))
+                                done.add("缓存")
                             }
                             if (passwords) {
                                 requireComponents.passwordsStorage.list().forEach {
