@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,7 +46,7 @@ class EllaAddonsFragment : BaseComposeFragment() {
                 }
             },
         )
-        remember { refresh(adapter) }
+        LaunchedEffect(adapter) { refresh(adapter) }
     }
 
     private fun createAdapter(): AddonsManagerAdapter {
@@ -86,11 +87,11 @@ class EllaAddonsFragment : BaseComposeFragment() {
     }
 
     private fun refresh(adapter: AddonsManagerAdapter) {
-        val addonManager = requireContext().components.addonManager
         lifecycleScope.launch {
             val addons =
                 withContext(Dispatchers.IO) {
-                    runCatching { addonManager.getAddons() }.getOrDefault(emptyList())
+                    runCatching { requireContext().components.addonManager.getAddons() }
+                        .getOrDefault(emptyList())
                 }
             adapter.updateAddons(addons)
         }
