@@ -909,11 +909,39 @@ patch(
     "删除 searchViewContainer 布局",
 )
 
-# 4.2 InputToolbarIntegration（首页/编辑态）：首页工具栏常驻编辑模式，
+# 4.2 生成工具栏狐狸图标：不能直接用 R.mipmap.ic_launcher——自适应图标
+#     固有尺寸 108dp 且带深色方形背景层，按钮按固有尺寸撑开就是真机上
+#     巨大黑方块。改从官方前景矢量（透明底）生成 24dp drawable：狐狸
+#     本体只占 108 画布中央约一半，group 以中心为轴放大 1.7 倍填满，
+#     视觉约 20dp。工具栏背景层横贯整个搜索框，edit end / browser
+#     action 都落在框内右侧。
+_foreground = FOCUS / "app/src/main/res/drawable/ic_launcher_foreground.xml"
+_fox = _foreground.read_text()
+assert _fox.count('android:width="108dp"') == 1, "前景矢量宽度锚点异常"
+assert _fox.count('android:height="108dp"') == 1, "前景矢量高度锚点异常"
+assert "<group" not in _fox, "前景矢量出现 group，需重新核对放大方式"
+_fox = _fox.replace('android:width="108dp"', 'android:width="24dp"')
+_fox = _fox.replace('android:height="108dp"', 'android:height="24dp"')
+_fox_head, _fox_sep, _fox_body = _fox.partition('android:viewportHeight="108">\n')
+assert _fox_sep, "前景矢量 vector 开标签异常"
+_fox = (
+    _fox_head
+    + _fox_sep
+    + '  <group\n'
+    + '      android:pivotX="54"\n'
+    + '      android:pivotY="54"\n'
+    + '      android:scaleX="1.7"\n'
+    + '      android:scaleY="1.7">\n'
+    + _fox_body.replace("</vector>", "  </group>\n</vector>")
+)
+_fox_out = FOCUS / "app/src/main/res/drawable/ella_fox_toolbar.xml"
+_fox_out.write_text(_fox)
+print("补丁OK 生成 ella_fox_toolbar 24dp 透明狐狸图标")
+
+# 4.3 InputToolbarIntegration（首页/编辑态）：首页工具栏常驻编辑模式，
 #     按钮挂 edit end 才在搜索框右侧可见；display 模式同步挂 browser
-#     action。权重 0（最贴搜索框）。ic_launcher 为官方紫色狐狸自适应
-#     图标，不加 tint；内边距收至 8dp，避免默认 16dp 把图标压得过小
-#     （edit end 容器 40dp、browser action 容器 48dp）。
+#     action。权重 0（最贴搜索框）。图标用上面生成的 24dp 透明狐狸，
+#     不加 tint；内边距 8dp，24+16=40 正好填满 edit end 容器。
 _input_toolbar = kt("input/InputToolbarIntegration.kt")
 patch(
     _input_toolbar,
@@ -946,7 +974,7 @@ patch(
         val ellaAddonsAction =
             BrowserToolbar.Button(
                 imageDrawable =
-                    AppCompatResources.getDrawable(toolbar.context, R.mipmap.ic_launcher)!!,
+                    AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_fox_toolbar)!!,
                 contentDescription = fragment.resources.getString(R.string.ella_addons_title),
                 weight = { 0 },
                 padding = Padding(8, 8, 8, 8),
@@ -961,7 +989,7 @@ patch(
     "InputToolbarIntegration 狐狸扩展按钮",
 )
 
-# 4.3 BrowserToolbarIntegration（浏览页/display 态）：browser action 权重 0，
+# 4.4 BrowserToolbarIntegration（浏览页/display 态）：browser action 权重 0，
 #     排在标签计数（1）与菜单（2）之前、紧贴地址框右侧；仅非自定义
 #     标签页随 setBrowserActionButtons 装配，stop 时同步移除。
 _browser_toolbar = kt("browser/integration/BrowserToolbarIntegration.kt")
@@ -986,7 +1014,7 @@ patch(
     """    private val ellaAddonsAction =
         BrowserToolbar.Button(
             imageDrawable =
-                AppCompatResources.getDrawable(toolbar.context, R.mipmap.ic_launcher)!!,
+                AppCompatResources.getDrawable(toolbar.context, R.drawable.ella_fox_toolbar)!!,
             contentDescription = toolbar.context.getString(R.string.ella_addons_title),
             weight = { 0 },
             padding = Padding(8, 8, 8, 8),
