@@ -75,7 +75,7 @@ jobs:
       - name: 校验 APK
         run: |
           set -euo pipefail
-          apk="$(find upstream/mobile/android/focus-android/app/build/outputs/apk -name '*.apk' | head -1)"
+          apk="$(find upstream -path '*outputs/apk*' -name '*.apk' | head -1)"
           test -n "$apk"
           echo "APK 路径：$apk"
           ls -lh "$apk"
