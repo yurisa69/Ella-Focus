@@ -1404,3 +1404,31 @@ patch(
 )
 
 print("阶段4子任务C补丁全部应用完成")
+
+# ---------------------------------------------------------------------------
+# 收尾修复（构建 #25）：MainActivity / SettingsFragment 里
+# SettingsPrivacyNoticeSection、TelemetryUtils 未解析引用残留清理。
+# 这两个符号在锁定上游 162.0.2 源码中不存在（git grep 零命中），
+# 属删遥测/隐私区块后残留的 import 与调用行；逐行删除含符号的行
+# （import 与单行调用），删后断言两文件零残留。R 导入校正为
+# namespace 对应的 org.mozilla.focus.R（applicationId 改
+# com.ella.browser 不影响 R 所在包）。
+# ---------------------------------------------------------------------------
+for _rel in ["activity/MainActivity.kt", "settings/SettingsFragment.kt"]:
+    _path = kt(_rel)
+    _lines = _path.read_text().splitlines(keepends=True)
+    _kept = [
+        line for line in _lines
+        if "SettingsPrivacyNoticeSection" not in line
+        and "TelemetryUtils" not in line
+    ]
+    _text = "".join(_kept)
+    _text = _text.replace(
+        "import com.ella.browser.R\n", "import org.mozilla.focus.R\n"
+    )
+    assert "SettingsPrivacyNoticeSection" not in _text, f"{_rel} 残留 SettingsPrivacyNoticeSection"
+    assert "TelemetryUtils" not in _text, f"{_rel} 残留 TelemetryUtils"
+    if "R." in _text:
+        assert "import org.mozilla.focus.R\n" in _text, f"{_rel} 缺 R 导入"
+    _path.write_text(_text)
+    print(f"补丁OK 收尾清理 {_rel}（删 {len(_lines) - len(_kept)} 行残留引用）")
