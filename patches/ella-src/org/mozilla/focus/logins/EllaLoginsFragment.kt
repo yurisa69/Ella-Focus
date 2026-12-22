@@ -36,9 +36,9 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
             val text = runCatching { requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull()
             var count = 0
             text?.lines()?.drop(1)?.forEach { line ->
-                val cols = parseCsv(line)
+                val cols = parseCsv(line.trim().trim('\uFEFF'))
                 if (cols.size >= 4 && cols[1].isNotBlank() && cols[3].isNotEmpty()) {
-                    runCatching { requireComponents.passwordsStorage.add(LoginEntry(cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
+                    runCatching { requireComponents.passwordsStorage.add(LoginEntry(if (cols[1].contains("://")) cols[1] else "https://" + cols[1], username = cols[2], password = cols[3])) }.onSuccess { count++ }
                 }
             }
             Toast.makeText(requireContext(), "已导入 $count 条密码", Toast.LENGTH_LONG).show(); importTick++
