@@ -1,0 +1,102 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+package org.mozilla.focus.tabs
+
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import mozilla.components.browser.state.selector.privateTabs
+import mozilla.components.browser.state.store.BrowserStore
+import mozilla.components.concept.toolbar.Toolbar
+import mozilla.components.lib.state.ext.observeAsComposableState
+import org.mozilla.focus.R
+import org.mozilla.focus.ui.theme.FocusTheme
+
+/**
+ * Ella 标签按钮：48dp 触摸区内 26dp 圆形描边数字，数字为隐私标签数
+ * （Ella 标签全为隐私），超过 99 显示 99+。点击行为由调用方注入，
+ * 与原 TabCounterToolbarButton 一致（收键盘后打开标签列表）。
+ */
+class EllaTabCounterAction(
+    private val store: BrowserStore,
+    override val weight: () -> Int = { -1 },
+    private val onClick: () -> Unit,
+) : Toolbar.Action {
+
+    override fun createView(parent: ViewGroup): View =
+        ComposeView(parent.context).apply {
+            setContent {
+                FocusTheme {
+                    EllaTabCounterButton(store = store, onClick = onClick)
+                }
+            }
+        }
+
+    override fun bind(view: View) = Unit
+}
+
+@Composable
+private fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
+    val count by store.observeAsComposableState { state -> state.privateTabs.size }
+    val label = if (count > 99) "99+" else count.toString()
+    val description = stringResource(R.string.ella_tab_counter_description, count)
+    val contentColor = colorResource(R.color.primaryText)
+
+    Box(
+        modifier =
+            Modifier.size(48.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = false, radius = 24.dp),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .clearAndSetSemantics {
+                    contentDescription = description
+                    role = Role.Button
+                    onClick {
+                        onClick()
+                        true
+                    }
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier.size(26.dp).border(1.5.dp, contentColor, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                color = contentColor,
+                fontSize = if (label.length > 2) 10.sp else 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
