@@ -108,7 +108,7 @@ jobs:
           upstream/objdir-ella/glean-venv/bin/python -m pip install --disable-pip-version-check glean-parser==22.1.2
           upstream/objdir-ella/glean-venv/bin/python -c "import glean_parser; print('glean_parser import OK')"
 
-      # release 变体 assembleFocusRelease：包名 org.mozilla.focus，
+      # release 变体 assembleFocusRelease：包名 com.ella.browser，
       # 上游默认开启 R8 minify + shrinkResources（勿传 -PdisableOptimization）。
       # versionName 上游只认 -PversionName 属性，不传则为空，故从 upstream.lock 注入。
       # 签名由 fetch-upstream.sh 补丁5 读 ELLA_* 环境变量注入 signingConfigs.ella。
@@ -139,8 +139,8 @@ jobs:
           aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)"
           badging="$("$aapt2" dump badging "$apk")"
           echo "$badging" | head -5
-          echo "$badging" | grep -q "package: name='org.mozilla.focus'" || {
-            echo "::error::包名不一致：期望 org.mozilla.focus"; exit 1; }
+          echo "$badging" | grep -q "package: name='com.ella.browser'" || {
+            echo "::error::包名不一致：期望 com.ella.browser"; exit 1; }
           echo "$badging" | grep -q "versionName='$ELLA_VERSION'" || {
             echo "::error::版本号不一致：期望 $ELLA_VERSION"; exit 1; }
           if echo "$badging" | grep -q 'application-debuggable'; then
@@ -179,7 +179,7 @@ jobs:
           Ella 正式版 arm64-v8a
 
           - 版本：$ELLA_VERSION
-          - 包名：org.mozilla.focus
+          - 包名：com.ella.browser
           - 签名：CN=Ella（固定签名，可覆盖升级）
           - 提交：$GITHUB_SHA
           - SHA256：$APK_SHA256
