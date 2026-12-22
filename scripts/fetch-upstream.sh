@@ -95,4 +95,54 @@ cp "$ROOT"/patches/ella-src/org/mozilla/focus/addons/*.kt \
   mobile/android/focus-android/app/src/main/java/org/mozilla/focus/addons/
 echo "阶段3扩展补丁已应用"
 
+# 补丁5：release 固定签名注入（只动构建配置）。
+# 上游 release 默认借 signingConfigs.debug（官方包由外部服务签名），
+# 无环境变量/属性入口读自定义 keystore，故在 app/build.gradle 末尾追加
+# signingConfigs.ella 并挂到 release。加密 keystore 的 base64 在仓库
+# patches/ella-release.keystore.b64，工作流还原后注入环境变量：
+# ELLA_KEYSTORE_PATH / ELLA_KEYSTORE_PASSWORD（唯一 Secret），
+# 别名固定 Ella、密钥密码与库密码相同，缺省即按此取值。
+# 缺路径或密码时不注入（保持上游 debug 兜底），工作流会在构建前以「签名未配置」
+# 报错、构建后以证书 CN=Ella 断言兜底，不会静默发 debug 签名包。
+python3 - <<'PY'
+from pathlib import Path
+
+p = Path("mobile/android/focus-android/app/build.gradle")
+s = p.read_text()
+assert "signingConfigs.debug" in s, "上游 release 签名锚点未找到"
+assert "ELLA_KEYSTORE_PATH" not in s, "签名注入补丁重复应用"
+s += '''
+
+// Ella 固定签名（fetch-upstream.sh 补丁5 注入，勿手改上游文件）
+def ellaKeystorePath = System.getenv("ELLA_KEYSTORE_PATH")
+def ellaKeystorePassword = System.getenv("ELLA_KEYSTORE_PASSWORD")
+def ellaKeyAlias = System.getenv("ELLA_KEY_ALIAS") ?: "Ella"
+def ellaKeyPassword = System.getenv("ELLA_KEY_PASSWORD") ?: ellaKeystorePassword
+if (ellaKeystorePath && ellaKeystorePassword) {
+    android {
+        signingConfigs {
+            ella {
+                storeFile file(ellaKeystorePath)
+                storePassword ellaKeystorePassword
+                keyAlias ellaKeyAlias
+                keyPassword ellaKeyPassword
+                storeType "PKCS12"
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig = signingConfigs.ella
+            }
+        }
+    }
+} else {
+    println "Ella 签名未配置：缺 ELLA_KEYSTORE_PATH 等环境变量，release 将沿用上游 debug 签名"
+}
+'''
+p.write_text(s)
+print("release 签名注入补丁已应用")
+PY
+
 echo "上游取片完成：$DEST"
