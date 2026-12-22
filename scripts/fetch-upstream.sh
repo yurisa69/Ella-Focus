@@ -88,4 +88,11 @@ assert "class CrashReport" in content, "CrashReport.kt 生成内容异常"
 print(f"CrashReport.kt 已生成：{out_path}（{len(content)} 字节）")
 PY
 
+# 补丁4：阶段3 应用名 Ella + 扩展最小闭环
+python3 "$ROOT/patches/ella-stage3.py"
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/addons
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/addons/*.kt \
+  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/addons/
+echo "阶段3扩展补丁已应用"
+
 echo "上游取片完成：$DEST"
