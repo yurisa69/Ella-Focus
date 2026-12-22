@@ -1479,16 +1479,33 @@ patch(
     _browser_toolbar,
     """    // Use the same background for display/edit modes.
     private fun setUrlBackground() {""",
-    """    // Ella: short domain for display mode, e.g.
-    // https://www.example.com/a?b -> example.com (other subdomains
-    // and non-default ports are kept; non-http(s) URLs pass through).
+    """    // Ella: registrable domain only for display mode, e.g.
+    // https://jing.matrix-transformation.dev/a -> matrix-transformation.dev
+    // and https://www.example.co.uk/a -> example.co.uk. Common public
+    // suffixes (co.uk, com.cn, github.io, ...) keep one extra label;
+    // IPs, localhost and non-http(s) URLs pass through unchanged.
     private fun ellaShortDomain(url: CharSequence): CharSequence {
         val uri = Uri.parse(url.toString())
         if (uri.scheme != "http" && uri.scheme != "https") {
             return url
         }
-        val host = uri.host?.removePrefix("www.") ?: return url
-        return if (uri.port != -1) "$host:${uri.port}" else host
+        val host = uri.host?.lowercase() ?: return url
+        val labels = host.split(".").filter { it.isNotEmpty() }
+        if (labels.size <= 2 || labels.all { it.all(Char::isDigit) }) {
+            return if (uri.port != -1) "$host:${uri.port}" else host
+        }
+        val multiSuffixes =
+            setOf(
+                "ac.uk", "co.uk", "gov.uk", "org.uk", "com.cn", "net.cn",
+                "org.cn", "gov.cn", "edu.cn", "com.hk", "com.tw", "com.au",
+                "net.au", "org.au", "co.jp", "co.kr", "com.br", "com.mx",
+                "github.io", "gitlab.io", "pages.dev", "vercel.app",
+                "netlify.app", "blogspot.com", "wordpress.com",
+            )
+        val suffixLabels =
+            if (labels.takeLast(2).joinToString(".") in multiSuffixes) 3 else 2
+        val domain = labels.takeLast(suffixLabels).joinToString(".")
+        return if (uri.port != -1) "$domain:${uri.port}" else domain
     }
 
     // Use the same background for display/edit modes.
@@ -1574,17 +1591,37 @@ _site_info_selector = TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml"
 assert "mozac_ic_shield" in _site_info_selector.read_text(), (
     "mozac_ic_site_info 上游形态已变，需重新核对"
 )
+# Brave 地址栏左侧是调节滑杆（tune）图标，上游图标库没有，自绘矢量：
+# 两条横线各带一个圆钮，与 Brave 截图一致。
+(TOOLBAR / "src/main/res/drawable/ella_ic_tune_24.xml").write_text(
+    """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="?attr/colorControlNormal">
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M3,6h11v2H3zM18,6h3v2h-3zM3,16h3v2H3zM10,16h11v2H10z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M16,4a3,3 0,1 0,0 6,3 3,0 1,0 0,-6zM16,6.5a1.5,1.5 0,1 1,0 3,1.5 1.5,0 1,1 0,-3zM8,14a3,3 0,1 0,0 6,3 3,0 1,0 0,-6zM8,16.5a1.5,1.5 0,1 1,0 3,1.5 1.5,0 1,1 0,-3z"
+        android:fillType="evenOdd" />
+</vector>
+"""
+)
 _site_info_selector.write_text(
     """<?xml version="1.0" encoding="utf-8"?>
-<!-- Ella site-info icons (Brave-style, never a shield): secure = lock,
-     unknown/loading = information, local PDF = page, insecure =
+<!-- Ella site-info icons (Brave-style, never a shield or lock):
+     secure/unknown = tune sliders, local PDF = page, insecure =
      warning triangle. Written by ella-stage4.py. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:ac="http://schemas.android.com/apk/res-auto">
     <item
-        android:drawable="@drawable/mozac_ic_lock_24"
+        android:drawable="@drawable/ella_ic_tune_24"
         ac:state_site_secure="true" />
     <item
-        android:drawable="@drawable/mozac_ic_information_24"
+        android:drawable="@drawable/ella_ic_tune_24"
         ac:state_site_unknown="true" />
     <item
         android:drawable="@drawable/mozac_ic_page_portrait_24"
@@ -1594,7 +1631,7 @@ _site_info_selector.write_text(
 </selector>
 """
 )
-print("补丁OK 站点信息选择器 锁/信息/警告三角（非盾形）")
+print("补丁OK 站点信息选择器 Brave滑杆/警告三角（非盾非锁）")
 # presenter：加载中/未知/非 http(s) 报 UNKNOWN（信息图标），加载
 # 完成且确认不安全才 INSECURE（警告三角），安全报 SECURE（锁）。
 _presenter = FEATURE_TOOLBAR / "src/main/java/mozilla/components/feature/toolbar/ToolbarPresenter.kt"
@@ -1642,6 +1679,32 @@ patch(
     "ToolbarPresenter clear UNKNOWN",
 )
 
+# 跟踪保护面板盾牌换紫狐狸：开关行图标与布局默认图标都换
+# ella_fox_toolbar（本阶段已生成），关状态也不再用盾斜杠。
+patch(
+    kt("settings/privacy/TrackingProtectionPanel.kt"),
+    """            updateIcon(
+                icon =
+                    if (siteInfo.isTrackingProtectionOn) {
+                        iconsR.drawable.mozac_ic_shield_24
+                    } else {
+                        iconsR.drawable.mozac_ic_shield_slash_24
+                    },""",
+    """            updateIcon(
+                icon = R.drawable.ella_fox_toolbar,""",
+    "跟踪保护面板盾牌换紫狐狸",
+)
+patch(
+    FOCUS / "app/src/main/res/layout/dialog_tracking_protection_sheet.xml",
+    'app:switchIcon="@drawable/mozac_ic_shield_24"',
+    'app:switchIcon="@drawable/ella_fox_toolbar"',
+    "跟踪保护面板布局盾牌换紫狐狸",
+)
+assert "mozac_ic_shield" not in kt(
+    "settings/privacy/TrackingProtectionPanel.kt"
+).read_text(), "跟踪保护面板仍有盾牌"
+print("补丁OK 跟踪保护面板紫狐狸断言通过")
+
 _browser_shield_text = _browser_toolbar.read_text()
 for _token in [
     "mozac_ic_shield",
@@ -1667,9 +1730,9 @@ assert "setOnSiteInfoClickedListener" in _browser_shield_text, "站点信息点�
 assert "urlFormatter = { url -> ellaShortDomain(url) }" in _browser_shield_text, (
     "简短域名 formatter 未接线"
 )
-assert 'removePrefix("www.")' in _browser_shield_text, "简短域名未去 www."
+assert "matrix-transformation" in _browser_shield_text, "简短域名未收敛到可注册域"
 _selector_text = (TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml").read_text()
-for _icon in ["mozac_ic_lock_24", "mozac_ic_information_24", "mozac_ic_warning_24"]:
+for _icon in ["ella_ic_tune_24", "mozac_ic_warning_24"]:
     assert _icon in _selector_text, f"站点信息图标缺失：{_icon}"
 assert "mozac_ic_shield" not in _selector_text, "站点信息选择器仍有盾形"
 assert "SiteInfo.UNKNOWN" in _presenter.read_text(), "presenter UNKNOWN 未接线"

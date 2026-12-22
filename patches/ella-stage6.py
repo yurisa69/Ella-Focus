@@ -114,6 +114,26 @@ patch(
     "SettingsScreen 书签行",
 )
 
+# 3b. 书签页单层 Brave 顶栏：BaseComposeFragment 默认再加一层
+# FocusTopAppBar，与书签页自带顶栏叠成双层（真机看像老样式）。
+# 加 showTopBar 开关，书签页关掉外层，返回键由书签页自带。
+patch(
+    kt("settings/BaseComposeFragment.kt"),
+    "    open val titleText: String? = null\n",
+    "    open val titleText: String? = null\n\n"
+    "    /** Ella: pages with their own Brave-style header hide the outer bar. */\n"
+    "    open val showTopBar: Boolean = true\n",
+    "BaseComposeFragment showTopBar",
+)
+patch(
+    kt("settings/BaseComposeFragment.kt"),
+    """                    topBar = {
+                        FocusTopAppBar(""",
+    """                    topBar = {
+                        if (showTopBar) FocusTopAppBar(""",
+    "BaseComposeFragment 外层顶栏可关",
+)
+
 # 4. 工具栏菜单项
 patch(
     kt("menu/ToolbarMenu.kt"),

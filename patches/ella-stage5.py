@@ -13,7 +13,7 @@
    占 63x64px（x 16..78、y 16..79）。生成时按四色品牌色对
    #F5F5F5 底反混合（unblend）抠底：边缘像素还原为品牌色 +
    覆盖率 alpha，底色像素全透明，裁到 63x64 后按高 26dp、
-   宽 25.6dp（63/64*26，保持宽高比）放进 40dp 槽居中，胶囊
+   宽 21.7dp（63/64*22，保持宽高比）放进 40dp 槽居中，胶囊
    底色直接透出，深浅/深黑档同一张、无浅色光晕。首页编辑态用
    EditToolbar 自带 40dp
    icon 槽、显示态用 DisplayToolbar 指示器链最左新增的 40dp 图标
@@ -229,18 +229,18 @@ _g_dir.mkdir(parents=True, exist_ok=True)
 (_g_dir / "ella_google_g.png").write_bytes(_extract_google_g(_png))
 print(f"补丁OK 提取谷歌图标 {_width}x{_height} 反混合抠底裁 63x64 G -> drawable-nodpi/ella_google_g.png")
 
-# G 本体高 26dp、宽 25.6dp（63/64*26=25.59375，取 25.6 保持
+# G 本体高 22dp、宽 21.7dp（63/64*22=21.65625，取 21.7 保持
 # 宽高比不变形），无圆底无描边，胶囊底色透出。item 显式宽高
 # 决定固有尺寸，放进 40dp 图标槽 scaleType=center 实显该尺寸。
 (FOCUS / "app/src/main/res/drawable/ella_google_toolbar.xml").write_text(
     """<?xml version="1.0" encoding="utf-8"?>
-<!-- Ella 搜索框左侧谷歌图标：只留彩色 G（25.6x26dp），无圆底，
+<!-- Ella 搜索框左侧谷歌图标：只留彩色 G（21.7x22dp，与狐狸视觉约22dp一致），无圆底，
      由 ella-stage5.py 从包内 google-b-m.xml 内嵌 PNG 反混合抠
      #F5F5F5 底、裁 63x64 本体生成，深浅色同一张。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:width="25.6dp"
-        android:height="26dp"
+        android:width="21.7dp"
+        android:height="22dp"
         android:gravity="center">
         <bitmap
             android:antialias="true"
@@ -251,7 +251,7 @@ print(f"补丁OK 提取谷歌图标 {_width}x{_height} 反混合抠底裁 63x64 
 </layer-list>
 """
 )
-print("补丁OK 生成 ella_google_toolbar 25.6x26dp 谷歌 G（无圆底）")
+print("补丁OK 生成 ella_google_toolbar 21.7x22dp 谷歌 G（无圆底）")
 
 # 文案：谷歌图标与标签按钮的无障碍描述。
 patch(
@@ -487,7 +487,7 @@ assert "urlFormatter" not in _input_toolbar.read_text(), (
 )
 assert "addSecurityIndicator" not in _input_toolbar.read_text(), "首页不得显示站点信息图标"
 _selector_text = (TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml").read_text()
-for _icon in ["mozac_ic_lock_24", "mozac_ic_information_24", "mozac_ic_warning_24"]:
+for _icon in ["ella_ic_tune_24", "mozac_ic_warning_24"]:
     assert _icon in _selector_text, f"站点信息图标缺失：{_icon}"
 assert "mozac_ic_shield" not in _selector_text, "站点信息选择器仍有盾形"
 _display_text = (
@@ -497,8 +497,8 @@ assert "views.trackingProtectionIndicator.visibility = View.GONE" in _display_te
     "DisplayToolbar 盾牌未强制 GONE（加载态会漏）"
 )
 _google_layer = (FOCUS / "app/src/main/res/drawable/ella_google_toolbar.xml").read_text()
-assert 'android:width="25.6dp"' in _google_layer, "谷歌 G layer 宽不是 25.6dp"
-assert 'android:height="26dp"' in _google_layer, "谷歌 G layer 高不是 26dp"
+assert 'android:width="21.7dp"' in _google_layer, "谷歌 G layer 宽不是 21.7dp"
+assert 'android:height="22dp"' in _google_layer, "谷歌 G layer 高不是 22dp"
 _google_png = (FOCUS / "app/src/main/res/drawable-nodpi/ella_google_g.png").read_bytes()
 assert struct.unpack(">II", _google_png[16:24]) == (63, 64), "谷歌 G PNG 不是 63x64"
 assert "OpenSettings(page = Screen.Settings.Page.Addons)" in _input_toolbar.read_text(), (
