@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mozilla.components.browser.state.selector.privateTabs
@@ -35,13 +37,16 @@ import mozilla.components.browser.state.store.BrowserStore
 import mozilla.components.concept.toolbar.Toolbar
 import mozilla.components.lib.state.ext.observeAsComposableState
 import org.mozilla.focus.R
+import org.mozilla.focus.theme.resolveAttribute
 import org.mozilla.focus.ui.theme.FocusTheme
 
 /**
- * Ella 标签按钮：48dp 触摸区内 22dp 圆形描边数字（1.5dp 描边、11sp
- * 数字），与框内 26dp 狐狸图标的视觉大小一致（狐狸本体只占画布约
- * 一半、放大后视觉约 22dp）。数字为隐私标签数（Ella 标签全为
- * 隐私），超过 99 显示 99+ 并缩小字号防溢出。点击行为由调用方
+ * Ella 标签按钮：48dp 触摸区内 22dp 圆形描边数字（1.5dp 描边，
+ * 数字 Bold：1 位 14sp、2 位 13sp、99+ 9.5sp），与框内 26dp 狐狸
+ * 图标的视觉大小一致（狐狸本体只占画布约一半、放大后视觉约
+ * 22dp）。描边与数字色走主题 attr primaryText 解析，与工具栏三点
+ * 同色（深黑档随主题变，不写死颜色资源）。数字为隐私标签数
+ * （Ella 标签全为隐私），超过 99 显示 99+。点击行为由调用方
  * 注入，与原 TabCounterToolbarButton 一致（收键盘后打开标签列表）。
  */
 class EllaTabCounterAction(
@@ -67,7 +72,9 @@ private fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
     val count by store.observeAsComposableState { state -> state.privateTabs.size }
     val label = if (count > 99) "99+" else count.toString()
     val description = stringResource(R.string.ella_tab_counter_description, count)
-    val contentColor = colorResource(R.color.primaryText)
+    val context = LocalContext.current
+    val contentColor =
+        colorResource(context.theme.resolveAttribute(R.attr.primaryText))
 
     Box(
         modifier =
@@ -92,11 +99,19 @@ private fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
             modifier = Modifier.size(22.dp).border(1.5.dp, contentColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
+            val fontSize =
+                when (label.length) {
+                    1 -> 14.sp
+                    2 -> 13.sp
+                    else -> 9.5.sp
+                }
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = if (label.length > 2) 8.sp else 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
             )
         }
