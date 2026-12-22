@@ -684,7 +684,7 @@ class EllaBookmarksFragment : BaseComposeFragment() {
             when {
                 LocalContext.current.settings.oledThemeSelected ->
                     MaterialTheme.colorScheme.surfaceContainerLow
-                isSystemInDarkTheme() -> MaterialTheme.colorScheme.primaryContainer
+                isSystemInDarkTheme() -> Color(0xFF393474)
                 else -> MaterialTheme.colorScheme.background
             }
         Box(
