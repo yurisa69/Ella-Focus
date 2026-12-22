@@ -126,7 +126,6 @@ patch(
 )
 
 
-
 # 三点菜单图标：上游圆点半径 1.5 且偏右，真机看着像小方块。
 # 改居中圆点半径 2.1，上下点 y=4.8/19.2。
 _dots = ROOT / "mobile/android/android-components/components/ui/icons/src/main/res/drawable/mozac_ic_more_vertical_round_24.xml"

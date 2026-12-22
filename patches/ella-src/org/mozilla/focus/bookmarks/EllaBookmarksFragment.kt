@@ -16,6 +16,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -73,7 +74,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
+import org.mozilla.focus.ext.settings
 import java.net.URI
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -675,9 +678,17 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         val visible =
             if (searchQuery.isNotBlank()) ui?.searchResults.orEmpty() else ui?.children.orEmpty()
 
+        // 深色主题是紫色系（设置页同款），书签页底色跟 primaryContainer；
+        // 深黑档保持深灰容器色，浅色保持原背景。
+        val pageBackground =
+            when {
+                LocalContext.current.settings.oledThemeSelected ->
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                isSystemInDarkTheme() -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.background
+            }
         Box(
-            modifier =
-                Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            modifier = Modifier.fillMaxSize().background(pageBackground),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Header(
