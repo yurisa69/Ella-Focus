@@ -175,8 +175,14 @@ jobs:
           date_tag="$(date -u +%Y%m%d)"
           tag="ella-v$ELLA_VERSION-$date_tag-$GITHUB_RUN_NUMBER"
           title="Ella $ELLA_VERSION ($date_tag #$GITHUB_RUN_NUMBER)"
-          cat > release-notes.md <<EOF
-          Ella 正式版 arm64-v8a
+          # 发行说明取仓库根 RELEASE_NOTES.md，每次发行前更新本次改动；
+          # 包名版本签名等固定信息由工作流追加在说明尾部。
+          test -s RELEASE_NOTES.md || {
+            echo "::error::缺 RELEASE_NOTES.md，发行前请先更新本次改动说明"; exit 1; }
+          cp RELEASE_NOTES.md release-notes.md
+          cat >> release-notes.md <<EOF
+
+          ## 构建信息
 
           - 版本：$ELLA_VERSION
           - 包名：com.ella.browser
@@ -186,6 +192,7 @@ jobs:
           EOF
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" "$APK_FILE" --clobber
+            gh release edit "$tag" --title "$title" --notes-file release-notes.md
           else
             gh release create "$tag" "$APK_FILE" \
               --title "$title" --notes-file release-notes.md --target "$GITHUB_SHA"
