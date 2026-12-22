@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.ui.graphics.asImageBitmap
+import mozilla.components.browser.icons.Icon
 import mozilla.components.browser.icons.IconRequest
 import org.mozilla.focus.ext.requireComponents
 import org.mozilla.focus.ext.settings
@@ -1429,8 +1430,9 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                             requireComponents.icons
                                                 .loadIcon(IconRequest(url, isPrivate = false))
                                                 .await()
-                                                .bitmap
-                                                .asImageBitmap()
+                                                .takeIf { it.source != Icon.Source.GENERATOR }
+                                                ?.bitmap
+                                                ?.asImageBitmap()
                                         }
                                         .getOrNull()
                                         ?: runCatching {
@@ -1453,8 +1455,11 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                                         )
                                                     )
                                                     .await()
-                                                    .bitmap
-                                                    .asImageBitmap()
+                                                    .takeIf {
+                                                        it.source != Icon.Source.GENERATOR
+                                                    }
+                                                    ?.bitmap
+                                                    ?.asImageBitmap()
                                             }
                                             .getOrNull()
                             }
