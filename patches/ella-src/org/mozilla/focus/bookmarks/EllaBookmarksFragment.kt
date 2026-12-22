@@ -1392,11 +1392,11 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         .background(
                             when {
                                 selected -> MaterialTheme.colorScheme.primary
-                                // 文件夹与网站头像圆底同色，深色主题用深紫
-                                isSystemInDarkTheme() &&
-                                    !LocalContext.current.settings.oledThemeSelected ->
-                                    Color(0xFF2E2860)
-                                else -> MaterialTheme.colorScheme.surfaceContainerLow
+                                // 文件夹与网站头像圆底同色：深色深紫、深黑深灰、浅色浅紫灰
+                                LocalContext.current.settings.oledThemeSelected ->
+                                    Color(0xFF34343B)
+                                isSystemInDarkTheme() -> Color(0xFF2E2860)
+                                else -> Color(0xFFE3E0EE)
                             },
                         ),
                 contentAlignment = Alignment.Center,
