@@ -135,6 +135,7 @@ mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/histor
 cp "$ROOT"/patches/ella-src/org/mozilla/focus/history/*.kt mobile/android/focus-android/app/src/main/java/org/mozilla/focus/history/
 cp "$ROOT"/patches/ella-src/org/mozilla/focus/privacy/*.kt mobile/android/focus-android/app/src/main/java/org/mozilla/focus/privacy/
 python3 "$ROOT/patches/ella-stage13.py"
+python3 "$ROOT/patches/ella-stage14.py"
 echo "阶段9补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。
