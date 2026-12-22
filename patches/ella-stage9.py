@@ -125,6 +125,25 @@ patch(
     "BrowserFragment 站点信息卡函数",
 )
 
+
+# 三点菜单图标：上游圆点半径 1.5 且偏右，真机看着像小方块。
+# 改居中圆点半径 2.1，上下点 y=4.8/19.2。
+_dots = ROOT / "mobile/android/android-components/components/ui/icons/src/main/res/drawable/mozac_ic_more_vertical_round_24.xml"
+_dots.write_text(
+    """<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@color/mozac_ui_icons_fill"
+        android:pathData="M12,2.7a2.1,2.1 0,1 0,0 4.2a2.1,2.1 0,1 0,0 -4.2zM12,9.9a2.1,2.1 0,1 0,0 4.2a2.1,2.1 0,1 0,0 -4.2zM12,17.1a2.1,2.1 0,1 0,0 4.2a2.1,2.1 0,1 0,0 -4.2z" />
+</vector>
+"""
+)
+print("补丁OK 三点菜单圆形大圆点")
+
 # 收尾断言：左按钮开站点信息卡、狐狸仍开跟踪保护面板
 _toolbar = kt("browser/integration/BrowserToolbarIntegration.kt").read_text()
 assert "fragment.showEllaSiteInfoPanel()" in _toolbar, "左按钮未接站点信息卡"

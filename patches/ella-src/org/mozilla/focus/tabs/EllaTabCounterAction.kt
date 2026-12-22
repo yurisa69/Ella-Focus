@@ -41,7 +41,7 @@ import org.mozilla.focus.theme.resolveAttribute
 import org.mozilla.focus.ui.theme.FocusTheme
 
 /**
- * Ella 标签按钮：48dp 触摸区内 22dp 圆形描边数字（1.5dp 描边，
+ * Ella 标签按钮：40dp 触摸区内 22dp（左右间隙各 9dp，真机反馈 48dp 间隙过大） 圆形描边数字（1.5dp 描边，
  * 数字 Bold：1 位 14sp、2 位 13sp、99+ 9.5sp），与框内 26dp 狐狸
  * 图标的视觉大小一致（狐狸本体只占画布约一半、放大后视觉约
  * 22dp）。描边与数字色走主题 attr primaryText 解析，与工具栏三点
@@ -78,10 +78,10 @@ private fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
 
     Box(
         modifier =
-            Modifier.size(48.dp)
+            Modifier.size(40.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(bounded = false, radius = 24.dp),
+                    indication = ripple(bounded = false, radius = 20.dp),
                     role = Role.Button,
                     onClick = onClick,
                 )
