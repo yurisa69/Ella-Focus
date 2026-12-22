@@ -33,6 +33,7 @@ import org.mozilla.focus.fragment.BrowserFragment
  * Syncs the Android bottom system-bar area with the visible page's effective
  * bottom background. Non-browser screens keep their original theme colors.
  */
+@Suppress("DEPRECATION")
 object EllaPageColorSync {
     private const val TAG = "EllaPageColorSync"
     private const val EXTENSION_ID = "ella-page-color@ella.browser"
