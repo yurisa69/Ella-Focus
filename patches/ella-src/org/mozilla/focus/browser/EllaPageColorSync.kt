@@ -53,7 +53,7 @@ object EllaPageColorSync {
             .ensureBuiltIn(EXTENSION_URI, EXTENSION_ID)
             .then(
                 { extension ->
-                    extension.setMessageDelegate(
+                    extension?.setMessageDelegate(
                         object : WebExtension.MessageDelegate {
                             override fun onMessage(
                                 nativeApp: String,
