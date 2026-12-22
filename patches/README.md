@@ -57,3 +57,18 @@
    狐狸仍开跟踪保护面板。连接行进证书/连接详情，Cookie 行进
    隐私设置，Cookie 副标题按当前拦截设置如实写，上次访问写
    「本次浏览」（不存历史，不照抄「今天」）。
+
+
+阶段11补丁（网页底部颜色同步 Android 系统导航区域）：
+
+10. `ella-stage11.py` 在 FocusApplication 的现有 WebExtensionSupport 初始化之后，
+    安装 Ella 内置 GeckoView WebExtension，并通过 Native Messaging 接收当前活动
+    标签页的颜色；MainActivity 监听页面颜色与 Fragment 可见状态，更新底部安全区域
+    背景及导航图标明暗。非浏览器页面恢复原主题导航栏颜色。实现不调用 WebView API，
+    不改变 Edge-to-Edge / Insets padding 逻辑。
+11. `ella-src/org/mozilla/focus/browser/EllaPageColorSync.kt` 负责原生扩展安装、
+    当前标签页 URL 校验、颜色消息校验、系统栏更新与非网页界面恢复。
+12. `ella-webextension/ella-page-color/` 是内置扩展：content script 优先读取
+    `meta theme-color`，否则读取视口底部可见元素及祖先背景；监听 DOM/主题属性变化、
+    滚动、尺寸变化、SPA history 与标签页重新激活。渐变/图片背景无法可靠还原为
+    单一像素颜色时，回退到可计算的背景色。
