@@ -84,6 +84,7 @@ object EllaPageColorSync {
                         },
                         NATIVE_APP,
                     )
+                    extension?.let { runtime.webExtensionController.setAllowedInPrivateBrowsing(it, true) }
                     GeckoResult<Void>()
                 },
                 { error ->
