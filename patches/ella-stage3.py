@@ -58,13 +58,7 @@ patch(
     "import mozilla.components.feature.app.links.AppLinksInterceptor",
     "Components imports",
 )
-patch(
-    components,
-    "import mozilla.components.lib.crash.CrashReporter",
-    "import mozilla.components.lib.crash.CrashReporter\n"
-    "import mozilla.components.support.base.worker.Frequency",
-    "Components Frequency import",
-)
+# Frequency 上游 Components.kt 已导入，不重复添加
 patch(
     components,
     "    val sessionUseCases: SessionUseCases by lazy { SessionUseCases(store) }",
@@ -179,6 +173,16 @@ patch(
 
 private fun settingsItem(): MenuItem =""",
     "BrowserMenu addonsItem",
+)
+patch(
+    kt("menu/MenuMiddleware.kt"),
+    """            ToolbarMenu.Item.Settings ->
+                BrowserMenu.browserMenuAction.record(BrowserMenu.BrowserMenuActionExtra(TelemetryActions.SETTINGS))""",
+    """            ToolbarMenu.Item.Settings ->
+                BrowserMenu.browserMenuAction.record(BrowserMenu.BrowserMenuActionExtra(TelemetryActions.SETTINGS))
+
+            ToolbarMenu.Item.Addons -> {}""",
+    "MenuMiddleware 遥测 when Addons 分支",
 )
 patch(
     kt("menu/MenuMiddleware.kt"),
@@ -301,7 +305,7 @@ patch(
     """        lifecycle.addObserver(navigator)
 
         lifecycle.addObserver(
-            mozilla.components.support.webextensions.WebExtensionPopupObserver(components.store) { state ->
+            mozilla.components.support.webextensions.WebExtensionPopupObserver(components.store, { state ->
                 supportFragmentManager
                     .beginTransaction()
                     .replace(
@@ -310,10 +314,10 @@ patch(
                     )
                     .addToBackStack(null)
                     .commit()
-            }
+            })
         )
         lifecycle.addObserver(
-            mozilla.components.support.webextensions.WebExtensionOptionsPageObserver(components.store) { page ->
+            mozilla.components.support.webextensions.WebExtensionOptionsPageObserver(components.store, { page ->
                 val extensionId =
                     components.store.state.extensions.values
                         .firstOrNull { it.activeOptionsPage == page }
@@ -328,7 +332,7 @@ patch(
                         .addToBackStack(null)
                         .commit()
                 }
-            }
+            })
         )
         lifecycle.addObserver(
             org.mozilla.focus.addons.EllaWebExtensionPromptFeature(
