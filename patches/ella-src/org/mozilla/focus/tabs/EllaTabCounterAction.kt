@@ -38,9 +38,11 @@ import org.mozilla.focus.R
 import org.mozilla.focus.ui.theme.FocusTheme
 
 /**
- * Ella 标签按钮：48dp 触摸区内 26dp 圆形描边数字，数字为隐私标签数
- * （Ella 标签全为隐私），超过 99 显示 99+。点击行为由调用方注入，
- * 与原 TabCounterToolbarButton 一致（收键盘后打开标签列表）。
+ * Ella 标签按钮：48dp 触摸区内 22dp 圆形描边数字（1.5dp 描边、11sp
+ * 数字），与框内 26dp 狐狸图标的视觉大小一致（狐狸本体只占画布约
+ * 一半、放大后视觉约 22dp）。数字为隐私标签数（Ella 标签全为
+ * 隐私），超过 99 显示 99+ 并缩小字号防溢出。点击行为由调用方
+ * 注入，与原 TabCounterToolbarButton 一致（收键盘后打开标签列表）。
  */
 class EllaTabCounterAction(
     private val store: BrowserStore,
@@ -87,13 +89,13 @@ private fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            modifier = Modifier.size(26.dp).border(1.5.dp, contentColor, CircleShape),
+            modifier = Modifier.size(22.dp).border(1.5.dp, contentColor, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = if (label.length > 2) 10.sp else 13.sp,
+                fontSize = if (label.length > 2) 8.sp else 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
             )
