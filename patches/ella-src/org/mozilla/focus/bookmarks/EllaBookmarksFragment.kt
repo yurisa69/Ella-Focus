@@ -204,6 +204,34 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         }
     }
 
+    /**
+     * 文件夹菜单「上移 / 下移」：与同级相邻项交换位置，写回 Places
+     * position。当前不是自定义顺序时先切回自定义，否则排序会盖掉手动顺序。
+     */
+    private fun reorder(node: BookmarkNode, delta: Int) {
+        if (sort != Sort.CUSTOM) applySort(Sort.CUSTOM)
+        runOp {
+            val parentGuid = node.parentGuid ?: error("找不到上级文件夹")
+            val siblings =
+                it.getTree(parentGuid, recursive = false).getOrNull()?.children.orEmpty()
+                    .sortedWith(compareBy({ n -> n.position ?: UInt.MAX_VALUE }, { n -> n.dateAdded }))
+            val index = siblings.indexOfFirst { n -> n.guid == node.guid }
+            val target = index + delta
+            if (index < 0 || target !in siblings.indices) {
+                error(if (delta < 0) "已经在最上面" else "已经在最下面")
+            }
+            it.updateNode(
+                node.guid,
+                BookmarkInfo(
+                    parentGuid = parentGuid,
+                    position = siblings[target].position ?: target.toUInt(),
+                    title = node.title,
+                    url = node.url,
+                ),
+            ).getOrThrow()
+        }
+    }
+
     private fun applySort(newSort: Sort) {
         sort = newSort
         requireContext()
@@ -752,6 +780,8 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                         MenuAction.DELETE -> deleteConfirm = listOf(node)
                                         MenuAction.SELECT ->
                                             selection = selection + node.guid
+                                        MenuAction.MOVE_UP -> reorder(node, -1)
+                                        MenuAction.MOVE_DOWN -> reorder(node, 1)
                                     }
                                 },
                             )
@@ -912,6 +942,8 @@ class EllaBookmarksFragment : BaseComposeFragment() {
         COPY,
         DELETE,
         SELECT,
+        MOVE_UP,
+        MOVE_DOWN,
     }
 
     @Composable
@@ -1335,10 +1367,11 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                     Modifier.size(40.dp)
                         .clip(CircleShape)
                         .background(
-                            if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            when {
+                                selected -> MaterialTheme.colorScheme.primary
+                                // 文件夹圆底比卡片面深一档，衬实心浅色文件夹
+                                isFolder -> MaterialTheme.colorScheme.surfaceContainerLow
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest
                             },
                         ),
                 contentAlignment = Alignment.Center,
@@ -1355,8 +1388,8 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                         Icon(
                             imageVector = FolderIcon,
                             contentDescription = null,
-                            modifier = Modifier.size(22.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     else ->
                         Text(
@@ -1400,16 +1433,34 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        if (!isFolder) {
-                            DropdownMenuItem(
-                                text = { Text("在新标签打开") },
-                                onClick = {
-                                    menu = false
-                                    onMenuAction(MenuAction.OPEN_NEW_TAB)
-                                },
-                            )
-                        } else {
+                    DropdownMenu(
+                        expanded = menu,
+                        onDismissRequest = { menu = false },
+                        modifier = Modifier.width(200.dp),
+                    ) {
+                        if (isFolder && !isRoot(node.guid)) {
+                            // 文件夹三点菜单六项：选择 / 修改 / 移动 /
+                            // 删除 / 上移 / 下移，移动二字不带省略号。
+                            val folderMenuItems =
+                                listOf(
+                                    "选择" to MenuAction.SELECT,
+                                    "修改" to MenuAction.EDIT,
+                                    "移动" to MenuAction.MOVE,
+                                    "删除" to MenuAction.DELETE,
+                                    "上移" to MenuAction.MOVE_UP,
+                                    "下移" to MenuAction.MOVE_DOWN,
+                                )
+                            for ((label, action) in folderMenuItems) {
+                                DropdownMenuItem(
+                                    text = { Text(label, fontSize = 16.sp) },
+                                    modifier = Modifier.height(52.dp),
+                                    onClick = {
+                                        menu = false
+                                        onMenuAction(action)
+                                    },
+                                )
+                            }
+                        } else if (isFolder) {
                             DropdownMenuItem(
                                 text = { Text("打开全部书签") },
                                 onClick = {
@@ -1417,31 +1468,37 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                     onMenuAction(MenuAction.OPEN_ALL)
                                 },
                             )
-                        }
-                        if (!isRoot(node.guid)) {
+                        } else {
                             DropdownMenuItem(
-                                text = { Text(if (isFolder) "编辑文件夹" else "编辑") },
+                                text = { Text("在新标签打开") },
                                 onClick = {
                                     menu = false
-                                    onMenuAction(MenuAction.EDIT)
+                                    onMenuAction(MenuAction.OPEN_NEW_TAB)
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text("移动到…") },
-                                onClick = {
-                                    menu = false
-                                    onMenuAction(MenuAction.MOVE)
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("选择") },
-                                onClick = {
-                                    menu = false
-                                    onMenuAction(MenuAction.SELECT)
-                                },
-                            )
-                        }
-                        if (!isFolder) {
+                            if (!isRoot(node.guid)) {
+                                DropdownMenuItem(
+                                    text = { Text("修改") },
+                                    onClick = {
+                                        menu = false
+                                        onMenuAction(MenuAction.EDIT)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("移动") },
+                                    onClick = {
+                                        menu = false
+                                        onMenuAction(MenuAction.MOVE)
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("选择") },
+                                    onClick = {
+                                        menu = false
+                                        onMenuAction(MenuAction.SELECT)
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("分享") },
                                 onClick = {
@@ -1456,17 +1513,17 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                     onMenuAction(MenuAction.COPY)
                                 },
                             )
-                        }
-                        if (!isRoot(node.guid)) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text("删除", color = MaterialTheme.colorScheme.error)
-                                },
-                                onClick = {
-                                    menu = false
-                                    onMenuAction(MenuAction.DELETE)
-                                },
-                            )
+                            if (!isRoot(node.guid)) {
+                                DropdownMenuItem(
+                                    text = {
+                                        Text("删除", color = MaterialTheme.colorScheme.error)
+                                    },
+                                    onClick = {
+                                        menu = false
+                                        onMenuAction(MenuAction.DELETE)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1646,16 +1703,15 @@ class EllaBookmarksFragment : BaseComposeFragment() {
                                                 .clip(CircleShape)
                                                 .background(
                                                     MaterialTheme.colorScheme
-                                                        .surfaceContainerHighest,
+                                                        .surfaceContainerLow,
                                                 ),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             imageVector = FolderIcon,
                                             contentDescription = null,
-                                            modifier = Modifier.size(22.dp),
-                                            tint =
-                                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(24.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface,
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(16.dp))
@@ -1766,16 +1822,32 @@ private val SearchIcon: ImageVector =
         lineTo(20f, 20f)
     }
 
+// 书签文件夹是实心文件夹（非描边），轮廓手写。
 private val FolderIcon: ImageVector =
-    strokeIcon("EllaFolder") {
-        moveTo(3f, 6.5f)
-        horizontalLineTo(9f)
-        lineTo(11f, 9f)
-        horizontalLineTo(21f)
-        verticalLineTo(18f)
-        horizontalLineTo(3f)
-        close()
-    }
+    ImageVector.Builder(
+        name = "EllaFolder",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            // 宽扁比例与短斜边照参考截图实测：宽 19、高 14，标签斜边 1.2
+            moveTo(9.6f, 5f)
+            horizontalLineTo(4.5f)
+            curveTo(3.4f, 5f, 2.5f, 5.9f, 2.5f, 7f)
+            verticalLineTo(17f)
+            curveTo(2.5f, 18.1f, 3.4f, 19f, 4.5f, 19f)
+            horizontalLineTo(19.5f)
+            curveTo(20.6f, 19f, 21.5f, 18.1f, 21.5f, 17f)
+            verticalLineTo(9f)
+            curveTo(21.5f, 7.9f, 20.6f, 7f, 19.5f, 7f)
+            horizontalLineTo(11.5f)
+            lineTo(10.65f, 5.75f)
+            curveTo(10.35f, 5.25f, 10.1f, 5f, 9.6f, 5f)
+            close()
+        }
+    }.build()
 
 private val CheckIcon: ImageVector =
     strokeIcon("EllaCheck") {

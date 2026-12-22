@@ -1214,13 +1214,13 @@ patch(
     """            // Ella: no shield indicator in any state (including
             // loading). The left slot is a Brave-style site-info icon
             // (lock / information / warning triangle, never a shield)
-            // opening the site-info panel; the fox page action opens
-            // the same panel for tracking protection.
+            // opening the site-info card (connection / cookies);
+            // the fox page action opens the tracking protection panel.
             addSecurityIndicator()
             displayIndicatorSeparator = false
 
             setOnSiteInfoClickedListener {
-                fragment.showTrackingProtectionPanel()
+                fragment.showEllaSiteInfoPanel()
             }
 
             // Ella: display mode shows the short domain only (no
@@ -1591,8 +1591,10 @@ _site_info_selector = TOOLBAR / "src/main/res/drawable/mozac_ic_site_info.xml"
 assert "mozac_ic_shield" in _site_info_selector.read_text(), (
     "mozac_ic_site_info 上游形态已变，需重新核对"
 )
-# Brave 地址栏左侧是调节滑杆（tune）图标，上游图标库没有，自绘矢量：
-# 两条横线各带一个圆钮，与 Brave 截图一致。
+# 地址栏左侧是调节滑杆（tune）图标，上游图标库没有，自绘矢量：
+# 细线描边两条横线各带一个空心圆钮（上钮偏右、下钮偏左），
+# 线宽 1.7、图形内收，与参考浏览器地址栏滑杆一致；旧版填充粗线
+# 圆钮太小、整图偏大偏粗，真机反馈未还原。
 (TOOLBAR / "src/main/res/drawable/ella_ic_tune_24.xml").write_text(
     """<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
@@ -1602,12 +1604,16 @@ assert "mozac_ic_shield" in _site_info_selector.read_text(), (
     android:viewportHeight="24"
     android:tint="?attr/colorControlNormal">
     <path
-        android:fillColor="@android:color/white"
-        android:pathData="M3,6h11v2H3zM18,6h3v2h-3zM3,16h3v2H3zM10,16h11v2H10z" />
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:pathData="M4,8h8.2M17.8,8H20M4,16h2.2M11.8,16H20" />
     <path
-        android:fillColor="@android:color/white"
-        android:pathData="M16,4a3,3 0,1 0,0 6,3 3,0 1,0 0,-6zM16,6.5a1.5,1.5 0,1 1,0 3,1.5 1.5,0 1,1 0,-3zM8,14a3,3 0,1 0,0 6,3 3,0 1,0 0,-6zM8,16.5a1.5,1.5 0,1 1,0 3,1.5 1.5,0 1,1 0,-3z"
-        android:fillType="evenOdd" />
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.7"
+        android:pathData="M15,5.2a2.8,2.8 0,1 0,0 5.6a2.8,2.8 0,1 0,0 -5.6zM9,13.2a2.8,2.8 0,1 0,0 5.6a2.8,2.8 0,1 0,0 -5.6z" />
 </vector>
 """
 )

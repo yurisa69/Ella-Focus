@@ -24,7 +24,7 @@ acornOledColorScheme / oledColorPalette 实现。本补丁照此移植到 Focus�
    菜单 oledColorPalette.copy(...) 覆盖选中/弱描边/低容器。
    文字与强调容器仍取正式版 OLED 定义：文字 novaGray20 #D6D5DA，
    次要文字 novaGray40 #949297，强描边 novaGray50 #67666A，
-   主容器 novaViolet70 #3E2976。搜索框抬浅到卡色 #2A2A30，单独
+   主容器 novaViolet70 #3E2976。搜索框抬浅到谷歌搜索框底色 #4D5055，单独
    ella_oled_url_background 与容器阶梯解耦，阶梯再变不带动它。
    与正式版的两处有意差异（保留 Focus 现深色档的品牌色，避免深黑档
    与深色档像两个软件）：XML 层强调色仍用 Focus 的 accentBright
@@ -303,7 +303,7 @@ patch(
 # 6. 深黑配色资源：Brave 深灰阶梯直接写 hex（底 #1B1B1F、低容器
 #    #24242A、卡 #2A2A30、最高 #34343B、选中 #3A3A42、弱描边
 #    #3D3D45），不再纯黑；文字/强描边/强调容器仍引用 Nova 原色。
-#    搜索框单独 ella_oled_url_background #2A2A30 卡色，与阶梯解耦。
+#    搜索框单独 ella_oled_url_background #4D5055（谷歌搜索框底色实测），与阶梯解耦。
 # ---------------------------------------------------------------------------
 patch(
     RES / "values/colors.xml",
@@ -333,7 +333,7 @@ patch(
     <color name="ella_oled_error_container">@color/novaRed80</color> <!-- #42121F -->
     <color name="ella_oled_on_error_container">@color/novaGray20</color> <!-- #D6D5DA -->
     <color name="ella_oled_selected">#3A3A42</color> <!-- 选中 surfaceContainerSelected -->
-    <color name="ella_oled_url_background">#2A2A30</color> <!-- 搜索框抬浅到卡色，与阶梯解耦 -->
+    <color name="ella_oled_url_background">#4D5055</color> <!-- 搜索框谷歌搜索框底色，与阶梯解耦 -->
 </resources>""",
     "深黑配色资源",
 )

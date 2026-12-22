@@ -121,6 +121,13 @@ echo "阶段7补丁已应用"
 python3 "$ROOT/patches/ella-stage8.py"
 echo "阶段8补丁已应用"
 
+# 补丁11：阶段9 地址栏左侧站点信息卡
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/browser
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/browser/*.kt \
+  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/browser/
+python3 "$ROOT/patches/ella-stage9.py"
+echo "阶段9补丁已应用"
+
 # 补丁5：release 固定签名注入（只动构建配置）。
 # 上游 release 默认借 signingConfigs.debug（官方包由外部服务签名），
 # 无环境变量/属性入口读自定义 keystore，故在 app/build.gradle 末尾追加
