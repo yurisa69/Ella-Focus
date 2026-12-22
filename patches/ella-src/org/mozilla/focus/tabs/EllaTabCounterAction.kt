@@ -69,7 +69,7 @@ class EllaTabCounterAction(
 
 @Composable
 private fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
-    val count by store.observeAsComposableState { state -> state.privateTabs.size }
+    val count by store.observeAsComposableState { state -> state.tabs.size }
     val label = if (count > 99) "99+" else count.toString()
     val description = stringResource(R.string.ella_tab_counter_description, count)
     val context = LocalContext.current

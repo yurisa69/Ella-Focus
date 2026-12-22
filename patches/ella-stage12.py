@@ -228,3 +228,5 @@ patch(kt("Components.kt"),
       "        DefaultSettings(\n            historyTrackingDelegate = HistoryDelegate(lazyHistoryStorage),\n"
       "            requestInterceptor = AppContentInterceptor(context),", "历史委托接线")
 print("普通模式闪退修复补丁完成")
+
+patch(kt("session/ui/TabsPopup.kt"), "components.appStore.dispatch(AppAction.EditAction(tabId))", "components.appStore.dispatch(AppAction.OpenTab(tabId))", "新标签打开首页")
