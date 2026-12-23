@@ -57,9 +57,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewTreeLifecycleOwner
-import androidx.lifecycle.ViewTreeViewModelStoreOwner
-import androidx.savedstate.ViewTreeSavedStateRegistryOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.concept.engine.Engine
 import mozilla.components.lib.state.ext.observeAsComposableState
@@ -86,12 +86,9 @@ class TabsPopup(
     init {
         val composeView =
             ComposeView(parentView.context).apply {
-                ViewTreeLifecycleOwner.set(this, ViewTreeLifecycleOwner.get(parentView))
-                ViewTreeViewModelStoreOwner.set(this, ViewTreeViewModelStoreOwner.get(parentView))
-                ViewTreeSavedStateRegistryOwner.set(
-                    this,
-                    ViewTreeSavedStateRegistryOwner.get(parentView),
-                )
+                setViewTreeLifecycleOwner(androidx.lifecycle.ViewTreeLifecycleOwner.get(parentView))
+                setViewTreeViewModelStoreOwner(androidx.lifecycle.ViewTreeViewModelStoreOwner.get(parentView))
+                setViewTreeSavedStateRegistryOwner(androidx.savedstate.ViewTreeSavedStateRegistryOwner.get(parentView))
                 setContent {
                     FocusTheme {
                         EllaTabsTray(
