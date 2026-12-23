@@ -230,4 +230,18 @@ patch(kt("Components.kt"),
       "            requestInterceptor = AppContentInterceptor(context),", "历史委托接线")
 print("普通模式闪退修复补丁完成")
 
-patch(kt("session/ui/TabsPopup.kt"), "components.appStore.dispatch(AppAction.EditAction(tabId))", "components.appStore.dispatch(AppAction.ShowHomeScreen())", "新标签打开首页")
+# 9. 添加新标签页直接进首页，不预建空白标签：预建空标签选中变化异步
+#    迟到会覆盖 ShowHomeScreen 变成空白页，且留空白孤儿标签占数。
+patch(kt("session/ui/TabsPopup.kt"), """    private fun addNewTab() {
+        val openedTabs = components.store.state.tabs.size
+
+        val tabId = components.tabsUseCases.addTab(url = "", private = true)
+
+        components.appStore.dispatch(AppAction.EditAction(tabId))
+
+        TabCount.sessionAddNewTabTapped.record(TabCount.SessionAddNewTabTappedExtra(openedTabs))
+        dismiss()
+    }""", """    private fun addNewTab() {
+        components.appStore.dispatch(AppAction.ShowHomeScreen())
+        dismiss()
+    }""", "添加新标签直接首页不建空白标签")

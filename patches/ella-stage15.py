@@ -3,7 +3,7 @@
 
 首页与网页右上角共用 menu/MenuButton.kt，上游用方形省略号图标
 （mozac_ic_ellipsis_vertical_24，2.5 方块）。改自绘三圆点：
-直径 5.5dp、间距 2.5dp。普通标签三点同工具栏图标色（深色下白色），
+直径 3.9dp、间距 2.2dp，双模式大小间距一致。普通标签三点同标签圆按钮色，
 隐私标签上红 #EA4335、中黄 #FBBC04、下绿 #34A853。
 模式取当前选中标签 content.private，不看高级开关；无选中标签
 （首页尚无标签）时回退开关值。
@@ -105,7 +105,7 @@ patch(
                 dotColors.forEach { dotColor ->
                     Box(
                         modifier =
-                            Modifier.size(5.dp).background(dotColor, CircleShape)
+                            Modifier.size(3.9.dp).background(dotColor, CircleShape)
                     )
                 }
             }
