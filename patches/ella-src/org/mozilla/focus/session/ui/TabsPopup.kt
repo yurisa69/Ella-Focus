@@ -86,9 +86,9 @@ class TabsPopup(
     init {
         val composeView =
             ComposeView(parentView.context).apply {
-                setViewTreeLifecycleOwner(androidx.lifecycle.ViewTreeLifecycleOwner.get(parentView))
-                setViewTreeViewModelStoreOwner(androidx.lifecycle.ViewTreeViewModelStoreOwner.get(parentView))
-                setViewTreeSavedStateRegistryOwner(androidx.savedstate.ViewTreeSavedStateRegistryOwner.get(parentView))
+                setViewTreeLifecycleOwner((parentView.context as? androidx.activity.ComponentActivity))
+                setViewTreeViewModelStoreOwner((parentView.context as? androidx.activity.ComponentActivity))
+                setViewTreeSavedStateRegistryOwner((parentView.context as? androidx.activity.ComponentActivity))
                 setContent {
                     FocusTheme {
                         EllaTabsTray(
