@@ -94,17 +94,18 @@ patch(
                 contentDescription = null,
             )
 """,
-    """            Column(verticalArrangement = Arrangement.spacedBy(2.5.dp)) {
+    """            Column(verticalArrangement = Arrangement.spacedBy(2.2.dp)) {
+                val normalDotColor = androidx.compose.ui.res.colorResource(context.theme.resolveAttribute(org.mozilla.focus.R.attr.primaryText))
                 val dotColors =
                     if (isPrivateTab) {
                         listOf(Color(0xFFEA4335), Color(0xFFFBBC04), Color(0xFF34A853))
                     } else {
-                        listOf(iconTint, iconTint, iconTint)
+                        listOf(normalDotColor, normalDotColor, normalDotColor)
                     }
                 dotColors.forEach { dotColor ->
                     Box(
                         modifier =
-                            Modifier.size(5.5.dp).background(dotColor, CircleShape)
+                            Modifier.size(5.dp).background(dotColor, CircleShape)
                     )
                 }
             }
