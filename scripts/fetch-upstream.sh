@@ -138,6 +138,10 @@ python3 "$ROOT/patches/ella-stage13.py"
 python3 "$ROOT/patches/ella-stage14.py"
 python3 "$ROOT/patches/ella-stage15.py"
 python3 "$ROOT/patches/ella-stage16.py"
+mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/session/ui
+cp "$ROOT"/patches/ella-src/org/mozilla/focus/session/ui/*.kt \
+  mobile/android/focus-android/app/src/main/java/org/mozilla/focus/session/ui/
+python3 "$ROOT/patches/ella-stage17.py"
 echo "阶段9补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。

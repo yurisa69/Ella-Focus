@@ -44,8 +44,7 @@ import org.mozilla.focus.ui.theme.FocusTheme
  * 数字 Bold：1 位 14sp、2 位 13sp、99+ 9.5sp），与框内 26dp 狐狸
  * 图标的视觉大小一致（狐狸本体只占画布约一半、放大后视觉约
  * 22dp）。描边与数字色走主题 attr primaryText 解析，与工具栏三点
- * 同色（深黑档随主题变，不写死颜色资源）。数字为全部标签数，
- * 无标签时默认显示 1（首页占位），超过 99 显示 99+。点击行为由调用方
+ * 同色（深黑档随主题变，不写死颜色资源）。数字为全部标签真实数（首页标签计入），超过 99 显示 99+。点击行为由调用方
  * 注入，与原 TabCounterToolbarButton 一致（收键盘后打开标签列表）。
  */
 class EllaTabCounterAction(
@@ -69,8 +68,8 @@ class EllaTabCounterAction(
 @Composable
 fun EllaTabCounterButton(store: BrowserStore, onClick: () -> Unit) {
     val tabCount by store.observeAsComposableState { state -> state.tabs.size }
-    // Ella：打开浏览器尚无标签时首页默认显示 1，不显示 0；有标签显示实际数。
-    val count = maxOf(1, tabCount)
+    // Ella：首页是真标签，打开浏览器默认 1 个首页标签，数字为真实标签数。
+    val count = tabCount
     val label = if (count > 99) "99+" else count.toString()
     val description = stringResource(R.string.ella_tab_counter_description, count)
     val context = LocalContext.current
