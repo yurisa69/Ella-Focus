@@ -332,11 +332,20 @@ patch(
     "OnboardingController components import",
 )
 
+# 9. 网格弹窗显式传 Activity 挂生命周期，找不到不开（防闪退）。
+patch(
+    kt("fragment/BrowserFragment.kt"),
+    "TabsPopup(toolbar, requireComponents)",
+    "TabsPopup(toolbar, requireComponents, requireActivity())",
+    "浏览页标签弹窗传 Activity",
+)
+
 # 收尾断言
 for token, path in [
     ("EllaHomeTab", kt("navigation/StoreLink.kt")),
     ("isHome", kt("state/AppReducer.kt")),
     ("HOME_URL", kt("engine/AppContentInterceptor.kt")),
+    ("TabsPopup(toolbar, requireComponents, requireActivity())", kt("fragment/BrowserFragment.kt")),
 ]:
     assert token in path.read_text(), token
 print("阶段17补丁完成：Brave式新标签+网格标签页")

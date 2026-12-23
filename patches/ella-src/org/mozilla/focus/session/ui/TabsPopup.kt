@@ -82,21 +82,21 @@ private val EllaPink = Color(0xFFFF4AA2)
 class TabsPopup(
     private val parentView: ViewGroup,
     private val components: Components,
- ) : PopupWindow() {
-    private fun ellaFindActivity(ctx: android.content.Context): androidx.activity.ComponentActivity? {
-        var c: android.content.Context? = ctx
-        while (c is android.content.ContextWrapper) {
-            if (c is androidx.activity.ComponentActivity) return c
-            c = c.baseContext
-        }
-        return c as? androidx.activity.ComponentActivity
-    }
+    private val activity: androidx.activity.ComponentActivity?,
+) : PopupWindow() {
     init {
+        val host = activity
+        if (host == null) {
+            // 找不到 Activity 就不打开，避免 ComposeView 无生命周期宿主闪退。
+            contentView = FrameLayout(parentView.context)
+            width = 0
+            height = 0
+        } else {
         val composeView =
-            ComposeView(parentView.context).apply {
-                setViewTreeLifecycleOwner(ellaFindActivity(parentView.context))
-                setViewTreeViewModelStoreOwner(ellaFindActivity(parentView.context))
-                setViewTreeSavedStateRegistryOwner(ellaFindActivity(parentView.context))
+            ComposeView(host).apply {
+                setViewTreeLifecycleOwner(host)
+                setViewTreeViewModelStoreOwner(host)
+                setViewTreeSavedStateRegistryOwner(host)
                 setContent {
                     FocusTheme {
                         EllaTabsTray(
@@ -111,6 +111,12 @@ class TabsPopup(
         width = FrameLayout.LayoutParams.MATCH_PARENT
         height = FrameLayout.LayoutParams.MATCH_PARENT
         animationStyle = 0
+        }
+    }
+
+    override fun showAsDropDown(anchor: android.view.View?, xoff: Int, yoff: Int, gravity: Int) {
+        if (activity == null) return
+        super.showAsDropDown(anchor, xoff, yoff, gravity)
     }
 
     override fun dismiss() {

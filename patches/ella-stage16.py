@@ -162,7 +162,7 @@ patch(
                 return@post
             }
             tabsPopup =
-                TabsPopup(toolbar, requireComponents).also {
+                TabsPopup(toolbar, requireComponents, requireActivity()).also {
                     it.showAsDropDown(toolbar, 0, 0, Gravity.END)
                 }
         }
@@ -179,6 +179,6 @@ _frag_text = frag.read_text()
 for _token in ["EllaTabCounterButton(store = requireComponents.store)",
                "binding.tabCounterView.isVisible = true",
                "binding.tabCounterView.isVisible = false",
-               "TabsPopup(toolbar, requireComponents)"]:
+               "TabsPopup(toolbar, requireComponents, requireActivity())"]:
     assert _token in _frag_text, _token
 print("补丁OK 阶段16收尾断言通过")
