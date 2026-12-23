@@ -559,7 +559,7 @@ private fun ClawIcon(onClick: () -> Unit) {
             val path =
                 Path().apply {
                     moveTo(w * xFraction, h * (0.08f + index * 0.05f))
-                    quadraticBezierTo(
+                    quadraticTo(
                         w * (xFraction - 0.10f),
                         h * 0.55f,
                         w * (xFraction - 0.16f),
