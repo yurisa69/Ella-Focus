@@ -82,13 +82,21 @@ private val EllaPink = Color(0xFFFF4AA2)
 class TabsPopup(
     private val parentView: ViewGroup,
     private val components: Components,
-) : PopupWindow() {
+ ) : PopupWindow() {
+    private fun ellaFindActivity(ctx: android.content.Context): androidx.activity.ComponentActivity? {
+        var c: android.content.Context? = ctx
+        while (c is android.content.ContextWrapper) {
+            if (c is androidx.activity.ComponentActivity) return c
+            c = c.baseContext
+        }
+        return c as? androidx.activity.ComponentActivity
+    }
     init {
         val composeView =
             ComposeView(parentView.context).apply {
-                setViewTreeLifecycleOwner((parentView.context as? androidx.activity.ComponentActivity))
-                setViewTreeViewModelStoreOwner((parentView.context as? androidx.activity.ComponentActivity))
-                setViewTreeSavedStateRegistryOwner((parentView.context as? androidx.activity.ComponentActivity))
+                setViewTreeLifecycleOwner(ellaFindActivity(parentView.context))
+                setViewTreeViewModelStoreOwner(ellaFindActivity(parentView.context))
+                setViewTreeSavedStateRegistryOwner(ellaFindActivity(parentView.context))
                 setContent {
                     FocusTheme {
                         EllaTabsTray(
