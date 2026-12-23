@@ -20,6 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -56,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -246,7 +250,9 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
         modifier =
             Modifier.fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         // 顶栏：圆形加号 / 标签数+分组四方块 / 魔爪 / 三点
         Row(
@@ -255,13 +261,13 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
         ) {
             Box(
                 modifier =
-                    Modifier.size(52.dp)
+                    Modifier.size(44.dp)
                         .clip(CircleShape)
                         .background(EllaPink)
                         .clickable { addNewTab() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("+", color = Color.White, fontSize = 28.sp)
+                Text("+", color = Color.White, fontSize = 24.sp)
             }
             Spacer(Modifier.weight(1f))
             Row(
@@ -352,7 +358,7 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
             placeholder = { Text("搜索标签页") },
             singleLine = true,
             shape = RoundedCornerShape(999.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
         )
 
         if (selectMode) {
@@ -382,8 +388,8 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (groupedView) {
@@ -501,20 +507,26 @@ private fun TabCard(
             tab.content.title.isNotEmpty() -> tab.content.title
             else -> tab.content.url
         }
+    val highlighted = isChecked || isCurrent
     val cardColor =
-        when {
-            isChecked -> EllaPink
-            isCurrent -> EllaPink
-            else -> MaterialTheme.colorScheme.surfaceVariant
-        }
-    val titleColor = if (isCurrent || isChecked) Color.White else MaterialTheme.colorScheme.onSurface
+        if (highlighted) EllaPink.copy(alpha = 0.16f)
+        else MaterialTheme.colorScheme.surfaceVariant
+    val titleColor = MaterialTheme.colorScheme.onSurface
     Column(
         modifier =
-            Modifier.height(240.dp)
-                .clip(RoundedCornerShape(24.dp))
+            Modifier.fillMaxWidth()
+                .aspectRatio(0.88f)
+                .clip(RoundedCornerShape(18.dp))
                 .background(cardColor)
+                .then(
+                    if (highlighted) {
+                        Modifier.border(2.dp, EllaPink, RoundedCornerShape(18.dp))
+                    } else {
+                        Modifier
+                    },
+                )
                 .clickable { onClick() }
-                .padding(14.dp),
+                .padding(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (isHome) {
@@ -545,24 +557,24 @@ private fun TabCard(
                         .padding(4.dp),
             )
         }
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
         // Focus 无网页缩略图捕获，预览区显示站点图标/狐狸与网址，不造假截图。
         Box(
             modifier =
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isHome) {
-                    EllaFoxIcon(size = 56.dp)
+                    EllaFoxIcon(size = 44.dp)
                 } else if (tab.content.icon != null) {
                     Image(
                         bitmap = tab.content.icon!!.asImageBitmap(),
                         contentDescription = null,
-                        modifier = Modifier.size(56.dp),
+                        modifier = Modifier.size(44.dp),
                     )
                 }
                 if (!isHome) {
@@ -604,27 +616,21 @@ private fun GroupSquaresIcon(active: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 魔爪抓痕清理图标（上一版样式：四道弧形抓痕）。 */
+/** 魔爪抓痕清理图标（用户矢量 ic_claw_simple，颜色跟三点 onSurface）。 */
 @Composable
 private fun ClawIcon(onClick: () -> Unit) {
-    val color = MaterialTheme.colorScheme.onSurface
-    Canvas(modifier = Modifier.size(40.dp).clickable { onClick() }) {
-        val w = size.width
-        val h = size.height
-        listOf(0.18f, 0.42f, 0.64f, 0.84f).forEachIndexed { index, xFraction ->
-            val path =
-                Path().apply {
-                    moveTo(w * xFraction, h * (0.08f + index * 0.05f))
-                    quadraticTo(
-                        w * (xFraction - 0.10f),
-                        h * 0.55f,
-                        w * (xFraction - 0.16f),
-                        h * (0.92f - index * 0.04f),
-                    )
-                }
-            drawPath(path, color = color, style = Stroke(width = 2.4.dp.toPx()))
-        }
-    }
+    val tint = MaterialTheme.colorScheme.onSurface.toArgb()
+    AndroidView(
+        factory = { context ->
+            ImageView(context).apply {
+                setImageResource(R.drawable.ic_claw_simple)
+                setColorFilter(tint)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+        },
+        update = { it.setColorFilter(tint) },
+        modifier = Modifier.size(40.dp).clickable { onClick() },
+    )
 }
 
 /** 狐狸图走安卓平台渲染（与工具栏同一套），不用 Compose 矢量解析。 */

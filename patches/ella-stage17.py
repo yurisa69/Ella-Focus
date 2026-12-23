@@ -349,3 +349,21 @@ for token, path in [
 ]:
     assert token in path.read_text(), token
 print("阶段17补丁完成：Brave式新标签+网格标签页")
+
+# 10. 用户矢量抓痕 ic_claw_simple（颜色运行时跟三点 onSurface 着色）。
+_claw = FOCUS / "app/src/main/res/drawable/ic_claw_simple.xml"
+_claw.parent.mkdir(parents=True, exist_ok=True)
+_claw.write_text('''<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="788.7"
+    android:viewportHeight="788.7">
+    <group android:translateX="-123.5" android:translateY="-130.3">
+        <path android:fillColor="#E3E3E3" android:pathData="M626.2 159.5 L565.8 187.0 L473.5 243.8 L448.2 279.8 L388.2 319.2 L398.0 325.5 L322.5 410.0 L310.2 413.5 L277.8 489.8 L247.5 523.0 L233.8 580.2 L213.0 610.5 L185.0 752.5 L250.2 619.2 L295.0 565.0 L327.8 503.8 L377.2 453.2 L400.5 405.0 L446.2 355.8 L457.8 328.2 L499.5 277.5Z" />
+        <path android:fillColor="#E3E3E3" android:pathData="M808.0 183.2 L677.2 243.0 L640.8 281.0 L576.5 318.0 L549.8 353.2 L518.0 370.2 L496.8 403.8 L478.2 415.2 L461.8 450.2 L440.2 467.8 L426.8 500.0 L396.5 530.5 L402.5 537.5 L362.0 616.2 L345.5 630.2 L326.0 711.5 L307.8 740.2 L282.5 889.8 L332.8 779.8 L367.8 731.5 L380.2 692.2 L429.0 630.0 L436.2 633.8 L450.0 594.8 L528.0 494.5 L526.0 484.8 L541.0 458.5 L615.5 385.2 L625.8 358.8 L670.2 300.0 L702.2 283.0Z" />
+        <path android:fillColor="#E3E3E3" android:pathData="M850.8 323.2 L764.0 367.0 L735.5 396.2 L678.0 428.8 L662.2 459.2 L619.0 496.0 L581.0 543.5 L573.8 542.2 L537.2 610.5 L512.5 638.8 L501.8 684.2 L473.8 728.5 L440.5 850.8 L517.8 729.2 L549.0 698.5 L568.8 658.2 L611.5 628.2 L617.0 612.0 L628.5 605.0 L648.0 552.5 L692.2 509.5 L687.2 503.0 L734.5 439.0 L774.8 406.0Z" />
+    </group>
+</vector>
+''')
+print("补丁OK 生成 ic_claw_simple 矢量抓痕")
