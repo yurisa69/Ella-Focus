@@ -33,6 +33,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -43,7 +47,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,10 +59,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -158,6 +162,8 @@ class EllaTabsDialogFragment : DialogFragment() {
     override fun onStart() {
         super.onStart()
         dialog?.window?.apply {
+            // 让状态栏/导航栏 insets 传给 Compose，避免顶栏压进状态栏
+            WindowCompat.setDecorFitsSystemWindows(this, false)
             setLayout(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -252,67 +258,93 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
                 .background(MaterialTheme.colorScheme.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(top = 4.dp),
     ) {
         // 顶栏：圆形加号 / 标签数+分组四方块 / 魔爪 / 三点
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Box(
                 modifier =
-                    Modifier.size(44.dp)
+                    Modifier.align(Alignment.CenterStart)
+                        .padding(start = 16.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(EllaPink)
                         .clickable { addNewTab() },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("+", color = Color.White, fontSize = 24.sp)
+                Box(Modifier.size(width = 18.dp, height = 2.dp).background(Color.White))
+                Box(Modifier.size(width = 2.dp, height = 18.dp).background(Color.White))
             }
-            Spacer(Modifier.weight(1f))
             Row(
                 modifier =
-                    Modifier.clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.align(Alignment.Center)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        .padding(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier =
-                        Modifier.size(30.dp)
-                            .border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+                        Modifier.size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (!groupedView) MaterialTheme.colorScheme.surfaceVariant
+                                else Color.Transparent,
+                            )
+                            .clickable { groupedView = false },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = tabs.size.toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontWeight = FontWeight.Bold,
-                    )
+                    Box(
+                        modifier =
+                            Modifier.size(20.dp)
+                                .border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = tabs.size.toString(),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            lineHeight = 11.sp,
+                        )
+                    }
                 }
-                Spacer(Modifier.width(18.dp))
-                GroupSquaresIcon(
-                    active = groupedView,
-                    onClick = { groupedView = !groupedView },
-                )
+                Spacer(Modifier.width(4.dp))
+                Box(
+                    modifier =
+                        Modifier.size(40.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (groupedView) MaterialTheme.colorScheme.surfaceVariant
+                                else Color.Transparent,
+                            )
+                            .clickable { groupedView = true },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GroupSquaresIcon(active = groupedView, onClick = { groupedView = true })
+                }
             }
-            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
             ClawIcon(onClick = { showDestroyDialog = true })
             Spacer(Modifier.width(8.dp))
             Box {
                 Column(
                     modifier =
-                        Modifier.size(40.dp).clickable { menuExpanded = true },
+                        Modifier.size(40.dp).clip(CircleShape).clickable { menuExpanded = true },
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     repeat(3) {
                         Box(
                             modifier =
-                                Modifier.size(3.9.dp)
+                                Modifier.size(4.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.onSurface),
                         )
-                        if (it < 2) Spacer(Modifier.height(2.2.dp))
+                        if (it < 2) Spacer(Modifier.height(2.dp))
                     }
                 }
                 DropdownMenu(
@@ -350,20 +382,37 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
                     )
                 }
             }
+            }
         }
 
-        OutlinedTextField(
+        BasicTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("搜索标签页") },
             singleLine = true,
-            shape = RoundedCornerShape(999.dp),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            textStyle = TextStyle(color = MaterialTheme.colorScheme.onSurface, fontSize = 16.sp),
+            cursorBrush = SolidColor(EllaPink),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            decorationBox = { inner ->
+                Box(
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .height(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (query.isEmpty()) {
+                        Text("搜索标签页", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    inner()
+                }
+            },
         )
 
         if (selectMode) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("已选 ${selectedIds.size} 个", modifier = Modifier.weight(1f))
@@ -388,9 +437,9 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
 
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         ) {
             if (groupedView) {
                 val byGroup = filtered.groupBy { groups[it.id] ?: "未分组" }
@@ -509,26 +558,22 @@ private fun TabCard(
         }
     val highlighted = isChecked || isCurrent
     val cardColor =
-        if (highlighted) EllaPink.copy(alpha = 0.16f)
+        if (highlighted) EllaPink
         else MaterialTheme.colorScheme.surfaceVariant
-    val titleColor = MaterialTheme.colorScheme.onSurface
+    val titleColor = if (highlighted) Color.White else MaterialTheme.colorScheme.onSurface
     Column(
         modifier =
             Modifier.fillMaxWidth()
-                .aspectRatio(0.88f)
-                .clip(RoundedCornerShape(18.dp))
+                .aspectRatio(0.72f)
+                .clip(RoundedCornerShape(24.dp))
                 .background(cardColor)
-                .then(
-                    if (highlighted) {
-                        Modifier.border(2.dp, EllaPink, RoundedCornerShape(18.dp))
-                    } else {
-                        Modifier
-                    },
-                )
                 .clickable { onClick() }
-                .padding(10.dp),
+                .padding(4.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.height(40.dp).padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             if (isHome) {
                 EllaFoxIcon(size = 22.dp)
             } else if (tab.content.icon != null) {
@@ -557,13 +602,12 @@ private fun TabCard(
                         .padding(4.dp),
             )
         }
-        Spacer(Modifier.height(10.dp))
         // Focus 无网页缩略图捕获，预览区显示站点图标/狐狸与网址，不造假截图。
         Box(
             modifier =
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
@@ -596,7 +640,7 @@ private fun TabCard(
 @Composable
 private fun GroupSquaresIcon(active: Boolean, onClick: () -> Unit) {
     val color = if (active) EllaPink else MaterialTheme.colorScheme.onSurface
-    Canvas(modifier = Modifier.size(26.dp).clickable { onClick() }) {
+    Canvas(modifier = Modifier.size(20.dp).clickable { onClick() }) {
         val cell = size.minDimension / 2.4f
         val gap = size.minDimension - cell * 2
         listOf(
@@ -616,21 +660,31 @@ private fun GroupSquaresIcon(active: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** 魔爪抓痕清理图标（用户矢量 ic_claw_simple，颜色跟三点 onSurface）。 */
+/** 魔爪抓痕路径（三道），直接写在源码里，不依赖 drawable 资源。 */
+private val ClawPaths =
+    listOf(
+        "M626.2 159.5 L565.8 187.0 L473.5 243.8 L448.2 279.8 L388.2 319.2 L398.0 325.5 L322.5 410.0 L310.2 413.5 L277.8 489.8 L247.5 523.0 L233.8 580.2 L213.0 610.5 L185.0 752.5 L250.2 619.2 L295.0 565.0 L327.8 503.8 L377.2 453.2 L400.5 405.0 L446.2 355.8 L457.8 328.2 L499.5 277.5Z",
+        "M808.0 183.2 L677.2 243.0 L640.8 281.0 L576.5 318.0 L549.8 353.2 L518.0 370.2 L496.8 403.8 L478.2 415.2 L461.8 450.2 L440.2 467.8 L426.8 500.0 L396.5 530.5 L402.5 537.5 L362.0 616.2 L345.5 630.2 L326.0 711.5 L307.8 740.2 L282.5 889.8 L332.8 779.8 L367.8 731.5 L380.2 692.2 L429.0 630.0 L436.2 633.8 L450.0 594.8 L528.0 494.5 L526.0 484.8 L541.0 458.5 L615.5 385.2 L625.8 358.8 L670.2 300.0 L702.2 283.0Z",
+        "M850.8 323.2 L764.0 367.0 L735.5 396.2 L678.0 428.8 L662.2 459.2 L619.0 496.0 L581.0 543.5 L573.8 542.2 L537.2 610.5 L512.5 638.8 L501.8 684.2 L473.8 728.5 L440.5 850.8 L517.8 729.2 L549.0 698.5 L568.8 658.2 L611.5 628.2 L617.0 612.0 L628.5 605.0 L648.0 552.5 L692.2 509.5 L687.2 503.0 L734.5 439.0 L774.8 406.0Z",
+    )
+
+/** 魔爪抓痕清理图标：24dp 图形，48dp 圆形点击区，颜色跟三点 onSurface。 */
 @Composable
 private fun ClawIcon(onClick: () -> Unit) {
-    val tint = MaterialTheme.colorScheme.onSurface.toArgb()
-    AndroidView(
-        factory = { context ->
-            ImageView(context).apply {
-                setImageResource(R.drawable.ic_claw_simple)
-                setColorFilter(tint)
-                scaleType = ImageView.ScaleType.FIT_CENTER
+    val tint = MaterialTheme.colorScheme.onSurface
+    val paths = remember { ClawPaths.map { PathParser().parsePathString(it).toPath() } }
+    Box(
+        modifier = Modifier.size(40.dp).clip(CircleShape).clickable { onClick() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(24.dp)) {
+            scale(scale = size.minDimension / 788.7f, pivot = Offset.Zero) {
+                translate(left = -123.5f, top = -130.3f) {
+                    paths.forEach { drawPath(it, tint) }
+                }
             }
-        },
-        update = { it.setColorFilter(tint) },
-        modifier = Modifier.size(40.dp).clickable { onClick() },
-    )
+        }
+    }
 }
 
 /** 狐狸图走安卓平台渲染（与工具栏同一套），不用 Compose 矢量解析。 */
