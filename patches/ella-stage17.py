@@ -3,7 +3,7 @@
 
 - 添加新标签立刻建 about:home 真标签，计数当场 +1，数字真实；
   首页搜索/输网址在本标签内导航不新建；关闭全部后自动补首页标签。
-- 标签弹窗换网格卡片（ella-src session/ui/TabsPopup.kt 覆盖上游）：
+- 标签页换全屏网格卡片（ella-src session/ui/TabsPopup.kt 覆盖上游，DialogFragment 承载）：
   圆形加号与选中卡片开关粉色、中间标签数加分组四方块、魔爪清理
   销毁数据卡片、三点菜单只留选择/分组/关闭所有/打开新的四项。
 """
@@ -332,12 +332,12 @@ patch(
     "OnboardingController components import",
 )
 
-# 9. 网格弹窗显式传 Activity 挂生命周期，找不到不开（防闪退）。
+# 9. 网格全屏页显式传 Activity 打开 DialogFragment，找不到不开（防闪退）。
 patch(
     kt("fragment/BrowserFragment.kt"),
     "TabsPopup(toolbar, requireComponents)",
     "TabsPopup(toolbar, requireComponents, requireActivity())",
-    "浏览页标签弹窗传 Activity",
+    "浏览页标签网格传 Activity",
 )
 
 # 收尾断言

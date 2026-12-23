@@ -5,9 +5,15 @@
 package org.mozilla.focus.session.ui
 
 import android.content.Context
+import android.content.DialogInterface
+import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
-import android.widget.PopupWindow
+import android.view.WindowManager
+import android.widget.ImageView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -52,19 +58,20 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.DialogFragment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.lifecycle.setViewTreeViewModelStoreOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.concept.engine.Engine
 import mozilla.components.lib.state.ext.observeAsComposableState
 import org.mozilla.focus.Components
 import org.mozilla.focus.R
+import org.mozilla.focus.ext.requireComponents
 import org.mozilla.focus.state.AppAction
 import org.mozilla.focus.tabs.EllaHomeTab
 import org.mozilla.focus.ui.theme.FocusTheme
@@ -80,48 +87,91 @@ private val EllaPink = Color(0xFFFF4AA2)
  * 网站数据并关闭全部标签（随后自动补首页标签）。
  */
 class TabsPopup(
-    private val parentView: ViewGroup,
-    private val components: Components,
+    _parentView: ViewGroup,
+    _components: Components,
     private val activity: androidx.activity.ComponentActivity?,
-) : PopupWindow() {
-    init {
-        val host = activity
-        if (host == null) {
-            // 找不到 Activity 就不打开，避免 ComposeView 无生命周期宿主闪退。
-            contentView = FrameLayout(parentView.context)
-            width = 0
-            height = 0
-        } else {
-        val composeView =
-            ComposeView(host).apply {
-                setViewTreeLifecycleOwner(host)
-                setViewTreeViewModelStoreOwner(host)
-                setViewTreeSavedStateRegistryOwner(host)
-                setContent {
-                    FocusTheme {
-                        EllaTabsTray(
-                            components = components,
-                            onDismiss = { dismiss() },
-                        )
-                    }
+) {
+    val isShowing: Boolean
+        get() =
+            (activity as? androidx.fragment.app.FragmentActivity)
+                ?.supportFragmentManager
+                ?.findFragmentByTag(EllaTabsDialogFragment.TAG)
+                ?.isVisible == true
+
+    fun showAsDropDown(_anchor: View?, _xoff: Int, _yoff: Int, _gravity: Int) {
+        val fragmentManager =
+            (activity as? androidx.fragment.app.FragmentActivity)?.supportFragmentManager
+                ?: return
+        if (fragmentManager.isStateSaved ||
+            fragmentManager.findFragmentByTag(EllaTabsDialogFragment.TAG) != null
+        ) {
+            return
+        }
+        EllaTabsDialogFragment().show(fragmentManager, EllaTabsDialogFragment.TAG)
+    }
+
+    fun dismiss() {
+        val fragment =
+            (activity as? androidx.fragment.app.FragmentActivity)
+                ?.supportFragmentManager
+                ?.findFragmentByTag(EllaTabsDialogFragment.TAG) as? EllaTabsDialogFragment
+        fragment?.dismissAllowingStateLoss()
+    }
+}
+
+/**
+ * 全屏标签网格承载页。ComposeView 放在 DialogFragment 的视图树里，
+ * 生命周期由系统管理，不再用 PopupWindow 装 ComposeView（窗口根视图
+ * 上没有生命周期宿主，打开即闪退）。
+ */
+class EllaTabsDialogFragment : DialogFragment() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setStyle(STYLE_NORMAL, android.R.style.Theme_Material_NoActionBar)
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        val components = requireComponents
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(
+                ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed,
+            )
+            setContent {
+                FocusTheme {
+                    EllaTabsTray(
+                        components = components,
+                        onDismiss = { dismissAllowingStateLoss() },
+                    )
                 }
             }
-        contentView = composeView
-        isFocusable = true
-        width = FrameLayout.LayoutParams.MATCH_PARENT
-        height = FrameLayout.LayoutParams.MATCH_PARENT
-        animationStyle = 0
         }
     }
 
-    override fun showAsDropDown(anchor: android.view.View?, xoff: Int, yoff: Int, gravity: Int) {
-        if (activity == null) return
-        super.showAsDropDown(anchor, xoff, yoff, gravity)
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.apply {
+            setLayout(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+            )
+            setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+        }
     }
 
-    override fun dismiss() {
-        super.dismiss()
-        components.appStore.dispatch(AppAction.HideTabs)
+    override fun onDismiss(dialog: DialogInterface) {
+        super.onDismiss(dialog)
+        // 与原弹窗一致：关闭标签网格时通知应用状态隐藏标签层。
+        runCatching {
+            requireComponents.appStore.dispatch(AppAction.HideTabs)
+        }
+    }
+
+    companion object {
+        const val TAG = "EllaTabsDialogFragment"
     }
 }
 
@@ -468,11 +518,7 @@ private fun TabCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (isHome) {
-                Image(
-                    painter = painterResource(R.drawable.ella_fox_toolbar),
-                    contentDescription = null,
-                    modifier = Modifier.size(22.dp),
-                )
+                EllaFoxIcon(size = 22.dp)
             } else if (tab.content.icon != null) {
                 Image(
                     bitmap = tab.content.icon!!.asImageBitmap(),
@@ -511,11 +557,7 @@ private fun TabCard(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isHome) {
-                    Image(
-                        painter = painterResource(R.drawable.ella_fox_toolbar),
-                        contentDescription = null,
-                        modifier = Modifier.size(56.dp),
-                    )
+                    EllaFoxIcon(size = 56.dp)
                 } else if (tab.content.icon != null) {
                     Image(
                         bitmap = tab.content.icon!!.asImageBitmap(),
@@ -583,4 +625,18 @@ private fun ClawIcon(onClick: () -> Unit) {
             drawPath(path, color = color, style = Stroke(width = 2.4.dp.toPx()))
         }
     }
+}
+
+/** 狐狸图走安卓平台渲染（与工具栏同一套），不用 Compose 矢量解析。 */
+@Composable
+private fun EllaFoxIcon(size: Dp) {
+    AndroidView(
+        factory = { context ->
+            ImageView(context).apply {
+                setImageResource(R.drawable.ella_fox_toolbar)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+            }
+        },
+        modifier = Modifier.size(size),
+    )
 }
