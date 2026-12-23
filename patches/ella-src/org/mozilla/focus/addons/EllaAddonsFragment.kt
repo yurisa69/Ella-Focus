@@ -140,6 +140,9 @@ class EllaAddonsFragment : BaseComposeFragment() {
                         source = SessionState.Source.Internal.Menu,
                         selectTab = true,
                         private = true,
+                        // 固定隐私分区：扩展配置在隐私分区，不随普通/隐私模式开关变，
+                        // 否则导入备份写新分区重编译卡死（uBlock Origin 实测）。
+                        ellaForcePrivate = true,
                     )
                 components.appStore.dispatch(AppAction.OpenTab(tabId))
             }

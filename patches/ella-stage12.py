@@ -101,6 +101,15 @@ patch(
 )
 patch(
     TABS,
+    "            textDirectiveUserActivation: Boolean = false,\n        ): String {",
+    "            textDirectiveUserActivation: Boolean = false,\n"
+    "            // Ella: extension options pages pin the private partition (existing addon config lives there);\n"
+    "            // exempt from the privacy-mode switch override below. Normal web tabs still follow the switch.\n"
+    "            ellaForcePrivate: Boolean = false,\n        ): String {",
+    "addTab 强制隐私参数",
+)
+patch(
+    TABS,
     """            val tab =
                 createTab(
                     url = url,
@@ -108,8 +117,8 @@ patch(
     """            val tab =
                 createTab(
                     url = url,
-                    private = ellaPrivateModeProvider?.invoke() ?: private,""",
-    "addTab 按开关",
+                    private = if (ellaForcePrivate) true else ellaPrivateModeProvider?.invoke() ?: private,""",
+    "addTab 按开关（扩展选项页豁免）",
 )
 patch(
     TABS,
@@ -183,19 +192,11 @@ patch(
     "输入工具栏隐私视觉",
 )
 
-# 5. 扩展薄页面 EngineSession 同样按开关（非标签路径）。
-patch(
-    kt("addons/EllaAddonSessionFragment.kt"),
-    "import org.mozilla.focus.ext.components\n",
-    "import org.mozilla.focus.ext.components\nimport org.mozilla.focus.ext.settings\n",
-    "扩展页 settings import",
-)
-patch(
-    kt("addons/EllaAddonSessionFragment.kt"),
-    "requireContext().components.engine.createSession(private = true)",
-    "requireContext().components.engine.createSession(private = requireContext().settings.ellaPrivacyMode)",
-    "扩展页按开关",
-)
+# 5. 扩展薄页面（options）固定隐私分区：已有扩展配置在隐私分区，
+#    随开关变分区会让 uBlock Origin 等导入备份写新分区重编译卡死。不打补丁，
+#    ella-src 原样 createSession(private = true)，此处断言防回归。
+assert "createSession(private = true)" in kt("addons/EllaAddonSessionFragment.kt").read_text(), "扩展薄页面须固定隐私分区"
+print("补丁OK 扩展薄页面固定隐私分区")
 
 for token, path in [
     ("ellaPrivacyMode", kt("utils/Settings.kt")),
