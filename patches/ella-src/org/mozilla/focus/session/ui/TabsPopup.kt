@@ -6,6 +6,7 @@ package org.mozilla.focus.session.ui
 
 import android.content.Context
 import android.content.DialogInterface
+import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -51,6 +52,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -76,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mozilla.components.browser.state.state.TabSessionState
 import mozilla.components.concept.engine.Engine
+import mozilla.components.concept.engine.EngineView
 import mozilla.components.lib.state.ext.observeAsComposableState
 import org.mozilla.focus.Components
 import org.mozilla.focus.R
@@ -94,9 +98,22 @@ private val EllaPink = Color(0xFFFF4AA2)
  * 标签页四项。分组与选择均为真接线：分组存本地偏好，魔爪销毁
  * 网站数据并关闭全部标签（随后自动补首页标签）。
  */
+/** 缩略图只放内存（隐私浏览器不落盘）：tabId -> (网址, 截图)。 */
+private val TabThumbnails = mutableStateMapOf<String, Pair<String, Bitmap>>()
+
+private fun View.findEngineView(): EngineView? {
+    if (this is EngineView) return if (isShown) this else null
+    if (this is ViewGroup) {
+        for (i in 0 until childCount) {
+            getChildAt(i).findEngineView()?.let { return it }
+        }
+    }
+    return null
+}
+
 class TabsPopup(
     _parentView: ViewGroup,
-    _components: Components,
+    private val components: Components,
     private val activity: androidx.activity.ComponentActivity?,
 ) {
     val isShowing: Boolean
@@ -115,7 +132,24 @@ class TabsPopup(
         ) {
             return
         }
+        captureCurrentTab()
         EllaTabsDialogFragment().show(fragmentManager, EllaTabsDialogFragment.TAG)
+    }
+
+    private fun captureCurrentTab() {
+        val state = components.store.state
+        TabThumbnails.keys.retainAll(state.tabs.map { it.id }.toSet())
+        val tab = state.tabs.find { it.id == state.selectedTabId } ?: return
+        if (EllaHomeTab.isHome(tab)) return
+        val engineView = activity?.window?.decorView?.findEngineView() ?: return
+        val url = tab.content.url
+        engineView.captureThumbnail { bitmap ->
+            if (bitmap != null && bitmap.width > 0) {
+                val width = minOf(480, bitmap.width)
+                val height = bitmap.height * width / bitmap.width
+                TabThumbnails[tab.id] = url to Bitmap.createScaledBitmap(bitmap, width, height, true)
+            }
+        }
     }
 
     fun dismiss() {
@@ -529,6 +563,7 @@ private fun EllaTabsTray(components: Components, onDismiss: () -> Unit) {
                             ),
                         )
                         components.tabsUseCases.removeAllTabs()
+                        TabThumbnails.clear()
                         onDismiss()
                     },
                 ) { Text("销毁数据") }
@@ -602,7 +637,8 @@ private fun TabCard(
                         .padding(4.dp),
             )
         }
-        // Focus 无网页缩略图捕获，预览区显示站点图标/狐狸与网址，不造假截图。
+        // 有本网址的缩略图就显示网页画面，否则回退到图标与网址。
+        val thumbnail = TabThumbnails[tab.id]?.takeIf { it.first == tab.content.url }?.second
         Box(
             modifier =
                 Modifier.fillMaxWidth()
@@ -611,7 +647,15 @@ private fun TabCard(
                     .background(MaterialTheme.colorScheme.background),
             contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (isHome) {
                     EllaFoxIcon(size = 44.dp)
                 } else if (tab.content.icon != null) {
