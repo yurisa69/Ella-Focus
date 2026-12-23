@@ -68,11 +68,19 @@ patch(
 # 首页初始化显示、覆盖层隐藏，与 menuView 同步
 patch(
     frag,
-    """                    R.drawable.home_background,
+    """                    if (requireContext().settings.oledThemeSelected) {
+                        R.drawable.ella_oled_home_background
+                    } else {
+                        R.drawable.home_background
+                    },
                 )
             binding.dismissView.isVisible = false
             binding.menuView.isVisible = true""",
-    """                    R.drawable.home_background,
+    """                    if (requireContext().settings.oledThemeSelected) {
+                        R.drawable.ella_oled_home_background
+                    } else {
+                        R.drawable.home_background
+                    },
                 )
             binding.dismissView.isVisible = false
             binding.menuView.isVisible = true
