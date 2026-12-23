@@ -67,7 +67,7 @@ patch(menu, "import mozilla.components.ui.icons.R as iconsR\n", "", "MenuButton 
 patch(
     menu,
     "import org.mozilla.focus.R\n",
-    "import org.mozilla.focus.R\nimport org.mozilla.focus.ext.components\n",
+    "import org.mozilla.focus.R\nimport org.mozilla.focus.ext.components\nimport org.mozilla.focus.theme.resolveAttribute\n",
     "MenuButton components import",
 )
 
