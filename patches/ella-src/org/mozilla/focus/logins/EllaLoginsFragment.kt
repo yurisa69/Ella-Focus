@@ -1,5 +1,6 @@
 package org.mozilla.focus.logins
 
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -10,7 +11,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
@@ -31,6 +39,8 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
     private var authError by mutableStateOf("")
     private var auth: BiometricPromptAuth? = null
     private var importTick by mutableStateOf(0)
+    private var adding by mutableStateOf(false)
+    private var plusMenu by mutableStateOf(false)
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) lifecycleScope.launch {
             val text = runCatching { requireContext().contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull()
@@ -42,6 +52,38 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
                 }
             }
             Toast.makeText(requireContext(), "已导入 $count 条密码", Toast.LENGTH_LONG).show(); importTick++
+        }
+    }
+
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val logins = runCatching { requireComponents.passwordsStorage.list() }.getOrDefault(emptyList())
+            val csv = buildString {
+                appendLine("name,url,username,password")
+                logins.forEach { login ->
+                    val name = runCatching { Uri.parse(login.origin).host }.getOrNull() ?: login.origin
+                    appendLine(listOf(name, login.origin, login.username, login.password).joinToString(",") { csvEscape(it) })
+                }
+            }
+            val ok = runCatching {
+                requireContext().contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(csv) }
+            }.isSuccess
+            Toast.makeText(requireContext(), if (ok) "已导出 ${logins.size} 条密码" else "导出失败", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override val topBarActions: (@Composable () -> Unit)? = {
+        if (unlocked) {
+            Box {
+                IconButton(onClick = { plusMenu = true }) {
+                    Icon(imageVector = PlusIcon, contentDescription = "添加", tint = MaterialTheme.colorScheme.onSurface)
+                }
+                DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }, modifier = Modifier.width(126.dp)) {
+                    DropdownMenuItem(text = { Text("添加密码") }, onClick = { plusMenu = false; adding = true })
+                    DropdownMenuItem(text = { Text("导入密码") }, onClick = { plusMenu = false; importLauncher.launch(arrayOf("*/*")) })
+                    DropdownMenuItem(text = { Text("导出密码") }, onClick = { plusMenu = false; exportLauncher.launch("ella-passwords.csv") })
+                }
+            }
         }
     }
 
@@ -60,14 +102,14 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
     @Composable
     override fun Content() {
         if (!unlocked) {
-            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-                Text("密码已锁定", style = MaterialTheme.typography.titleLarge)
-                if (authError.isNotEmpty()) Text(authError)
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("密码已锁定", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+                if (authError.isNotEmpty()) Text(authError, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 if (requireContext().canUseBiometricFeature()) {
                     Button(onClick = { auth?.requestAuthentication("验证身份", "查看已保存的密码") }) { Text("指纹或锁屏验证") }
                 } else {
-                    Text("此设备未设置指纹或锁屏密码。")
+                    Text("此设备未设置指纹或锁屏密码。", textAlign = TextAlign.Center)
                     Button(onClick = { unlocked = true }) { Text("仍然查看") }
                 }
             }
@@ -75,16 +117,13 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
         }
         var logins by remember { mutableStateOf<List<Login>>(emptyList()) }
         var editing by remember { mutableStateOf<Login?>(null) }
-        var adding by remember { mutableStateOf(false) }
         var tick by remember { mutableIntStateOf(0) }
         LaunchedEffect(tick, importTick) {
             logins = runCatching { requireComponents.passwordsStorage.list() }.getOrDefault(emptyList())
         }
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("已保存的密码", style = MaterialTheme.typography.titleLarge)
-                Row { Button(onClick = { importLauncher.launch(arrayOf("*/*")) }) { Text("导入") }; Spacer(Modifier.width(8.dp)); Button(onClick = { adding = true }) { Text("添加") } }
-            }
+            Text("已保存的密码", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(16.dp))
+            HorizontalDivider()
             if (logins.isEmpty()) Text("暂无已保存的密码", Modifier.padding(16.dp))
             LazyColumn {
                 items(logins, key = { it.guid }) { login ->
@@ -116,6 +155,13 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
             }
         }
     }
+
+    private fun csvEscape(value: String): String =
+        if (value.any { it == ',' || it == '"' || it == '\n' || it == '\r' }) {
+            "\"" + value.replace("\"", "\"\"") + "\""
+        } else {
+            value
+        }
 
     private fun parseCsv(line: String): List<String> {
         val out = mutableListOf<String>(); val cur = StringBuilder(); var quoted = false; var i = 0
@@ -150,3 +196,15 @@ class EllaLoginsFragment : BaseComposeFragment(), AuthenticationDelegate {
             } })
     }
 }
+
+private val PlusIcon: ImageVector =
+    ImageVector.Builder(name = "EllaPlus", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .apply {
+            path(fill = SolidColor(Color.Black), stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+                moveTo(12f, 5f)
+                verticalLineTo(19f)
+                moveTo(5f, 12f)
+                horizontalLineTo(19f)
+            }
+        }
+        .build()
