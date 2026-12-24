@@ -81,8 +81,16 @@ sub(
     "",
     "Middleware 点击处理",
 )
-sub(middleware, r"            ToolbarMenu\.Item\.ReportSiteIssue -> Browser\.reportSiteIssueCounter\.add\(\)\n", "", "Middleware 计数1")
-sub(middleware, r"            ToolbarMenu\.CustomTabItem\.ReportSiteIssue -> Browser\.reportSiteIssueCounter\.add\(\)\n", "", "Middleware 计数2")
+# 计数行已被阶段14删遥测时一并删掉，这里有则删、无则跳过。
+for pattern, label in [
+    (r"            ToolbarMenu\.Item\.ReportSiteIssue -> .*\n", "Middleware 计数1"),
+    (r"            ToolbarMenu\.CustomTabItem\.ReportSiteIssue -> .*\n", "Middleware 计数2"),
+]:
+    text = middleware.read_text()
+    text2, n = re.subn(pattern, "", text)
+    assert n <= 1, (label, n)
+    middleware.write_text(text2)
+    print("补丁OK", label, n)
 
 # 4. 菜单事件定义删干净。
 toolbar_menu = KT / "menu/ToolbarMenu.kt"
