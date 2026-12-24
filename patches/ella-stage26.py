@@ -30,14 +30,25 @@ sub(components, r"\s*WebCompatReporterFeature\.install\(this, \"focus-geckoview\
 for name in ("BrowserMenu.kt", "CustomTabMenu.kt"):
     p = KT / "menu/browser" / name
     sub(p, r"    private val reporterIcon =.*\n(?:.*webCompatReporterAction.*\n)?", "", f"{name} 删 reporterIcon")
-    sub(
-        p,
-        r"combine\(browserStore\.flow\(\), reporterIcon\.flow\(\)\) \{ state, icon -> menuGroupsFor\(state, icon\) \}",
-        "browserStore.flow().let { flow -> flow.map { state -> menuGroupsFor(state) } }",
-        f"{name} 菜单流",
-    )
-    sub(p, r"menuGroupsFor\(browserStore\.state, reporterIcon\.current\)", "menuGroupsFor(browserStore.state)", f"{name} currentMenuGroups")
-    sub(p, r",\n        reportSiteIssueIcon: Drawable\?,\n", ",\n", f"{name} 参数")
+    if name == "BrowserMenu.kt":
+        sub(
+            p,
+            r"combine\(browserStore\.flow\(\), reporterIcon\.flow\(\), bookmarkedState\) \{ state, icon, bookmarked ->\n                menuGroupsFor\(state, icon, bookmarked\)\n            \}",
+            "combine(browserStore.flow(), bookmarkedState) { state, bookmarked ->\n                menuGroupsFor(state, bookmarked)\n            }",
+            f"{name} 菜单流",
+        )
+        sub(p, r"menuGroupsFor\(browserStore\.state, reporterIcon\.current, bookmarkedState\.value\)",
+            "menuGroupsFor(browserStore.state, bookmarkedState.value)", f"{name} currentMenuGroups")
+        sub(p, r"        reportSiteIssueIcon: Drawable\?,\n", "", f"{name} 参数")
+    else:
+        sub(
+            p,
+            r"combine\(browserStore\.flow\(\), reporterIcon\.flow\(\)\) \{ state, icon -> menuGroupsFor\(state, icon\) \}",
+            "browserStore.flow().let { flow -> flow.map { state -> menuGroupsFor(state) } }",
+            f"{name} 菜单流",
+        )
+        sub(p, r"menuGroupsFor\(browserStore\.state, reporterIcon\.current\)", "menuGroupsFor(browserStore.state)", f"{name} currentMenuGroups")
+        sub(p, r",\n        reportSiteIssueIcon: Drawable\?,\n", ",\n", f"{name} 参数")
     sub(p, r"        val reportSiteIssueAction = .*\n", "", f"{name} action 变量", count=1) if name == "CustomTabMenu.kt" else None
     sub(p, r"\s*reportSiteIssueTitle = [^\n]*\n", "\n", f"{name} 标题赋值")
     sub(p, r"\s*reportSiteIssueIcon = reportSiteIssueIcon,\n", "\n", f"{name} 图标赋值")
@@ -58,8 +69,6 @@ for name in ("BrowserMenu.kt", "CustomTabMenu.kt"):
     sub(p, r"import mozilla\.components\.compose\.menu\.ui\.MenuItemIconDrawable\n", "", f"{name} 图标 import")
 
 # BrowserMenu combine import 换 map。
-sub(KT / "menu/browser/BrowserMenu.kt", r"import kotlinx\.coroutines\.flow\.combine\n",
-    "import kotlinx.coroutines.flow.map\n", "BrowserMenu map import")
 sub(KT / "menu/browser/CustomTabMenu.kt", r"import kotlinx\.coroutines\.flow\.combine\n",
     "import kotlinx.coroutines.flow.map\n", "CustomTabMenu map import")
 
