@@ -39,7 +39,8 @@ patch(
     KT / "state/AppReducer.kt",
     """                    currentScreen.fromHome &&
                         (currentScreen.page == Screen.Settings.Page.Addons ||
-                            currentScreen.page == Screen.Settings.Page.Bookmarks) ->
+                            currentScreen.page == Screen.Settings.Page.Bookmarks ||
+                            currentScreen.page == Screen.Settings.Page.History) ->
                         Screen.Home(tabId = action.tabId)
 """,
     """                    currentScreen.fromHome &&
