@@ -3,7 +3,7 @@
 
 在后台播放关着时，内核 suspendMediaWhenInactive 会停声音，但不向
 媒体会话发暂停事件，通知栏仍显示播放中、进度条继续跑。切后台时
-主动 controller.pause()，让通知状态跟着停。画中画时不暂停。
+主动 controller.pause()，让通知状态跟着停。画中画及 Activity 配置变更（如屏幕旋转）时不主动暂停。
 """
 import pathlib
 
@@ -24,8 +24,9 @@ patch(
     """    override fun onStop() {
         super.onStop()
         // Ella: background playback off -> pause media session too, so the
-        // notification stops showing playing/progress advancing.
-        if (!isInPictureInPictureMode && !settings.ellaBackgroundPlayback) {
+        // notification stops showing playing/progress advancing. Ignore
+        // configuration changes (for example, screen rotation).
+        if (!isChangingConfigurations && !isInPictureInPictureMode && !settings.ellaBackgroundPlayback) {
             (components.store.state.tabs + components.store.state.customTabs).forEach {
                 it.mediaSessionState?.controller?.pause()
             }
