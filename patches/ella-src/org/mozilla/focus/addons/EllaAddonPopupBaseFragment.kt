@@ -209,7 +209,7 @@ abstract class EllaAddonPopupBaseFragment :
         engineSession =
             fromEngineSession
                 ?: requireComponents.engine.createSession(
-                    private = false, // 扩展配置固定普通分区，不随双模式开关变
+                    private = requireContext().components.settings.ellaPrivacyMode,
                 )
         session =
             createCustomTab(url = "", source = SessionState.Source.Internal.CustomTab)
