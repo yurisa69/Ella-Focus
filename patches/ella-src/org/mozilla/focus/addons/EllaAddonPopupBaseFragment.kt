@@ -206,14 +206,18 @@ abstract class EllaAddonPopupBaseFragment :
         }
 
     protected fun initializeSession(fromEngineSession: EngineSession? = null) {
+        // Ella 方案一：引擎会话与自定义标签状态同取高级隐私模式开关，
+        // 与扩展上下文、选项页标签分区一致（照正式版双模式对齐）。
+        val mode = requireContext().components.settings.ellaPrivacyMode
         engineSession =
             fromEngineSession
-                ?: requireComponents.engine.createSession(
-                    private = requireContext().components.settings.ellaPrivacyMode,
-                )
+                ?: requireComponents.engine.createSession(private = mode)
         session =
-            createCustomTab(url = "", source = SessionState.Source.Internal.CustomTab)
-                .copy(engineState = EngineState(engineSession))
+            createCustomTab(
+                url = "",
+                source = SessionState.Source.Internal.CustomTab,
+                private = mode,
+            ).copy(engineState = EngineState(engineSession))
         requireComponents.store.dispatch(
             CustomTabListAction.AddCustomTabAction(session as CustomTabSessionState),
         )
