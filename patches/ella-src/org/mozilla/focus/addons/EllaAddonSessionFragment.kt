@@ -22,6 +22,7 @@ class EllaAddonSessionFragment : Fragment() {
     private var session: EngineSession? = null
     private var extensionId: String? = null
     private var isPopup: Boolean = false
+    private var storeRef: mozilla.components.browser.state.store.BrowserStore? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -33,6 +34,7 @@ class EllaAddonSessionFragment : Fragment() {
         isPopup = args.getBoolean(ARG_IS_POPUP)
         val optionsUrl = args.getString(ARG_OPTIONS_URL)
         val store = requireContext().components.store
+        storeRef = store
         session =
             if (isPopup) {
                 extensionId?.let { store.state.extensions[it]?.popupSession }
@@ -53,8 +55,8 @@ class EllaAddonSessionFragment : Fragment() {
         engineView?.setActivityContext(null)
         engineView = null
         val id = extensionId
-        if (id != null) {
-            val store = requireContext().components.store
+        val store = storeRef
+        if (id != null && store != null) {
             if (isPopup) {
                 store.dispatch(WebExtensionAction.UpdatePopupSessionAction(id, null, null))
             } else {
@@ -63,6 +65,7 @@ class EllaAddonSessionFragment : Fragment() {
             }
         }
         session = null
+        storeRef = null
         super.onDestroyView()
     }
 
