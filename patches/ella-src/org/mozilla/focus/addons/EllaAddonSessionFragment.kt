@@ -68,7 +68,7 @@ class EllaAddonSessionFragment : Fragment(), EngineSession.Observer {
                 .copy(engineState = EngineState(engineSession))
         customTabId = customTab.id
         components.store.dispatch(
-            CustomTabListAction.AddCustomTabAction(customTab as CustomTabSessionState),
+            CustomTabListAction.AddCustomTabAction(customTab),
         )
         promptsFeature.set(
             feature =
