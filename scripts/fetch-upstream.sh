@@ -156,6 +156,7 @@ python3 "$ROOT/patches/ella-stage28.py"
 python3 "$ROOT/patches/ella-stage29.py"
 python3 "$ROOT/patches/ella-stage30.py"
 python3 "$ROOT/patches/ella-stage31.py"
+python3 "$ROOT/patches/ella-stage32.py"
 echo "阶段9补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。

@@ -223,6 +223,7 @@ class EllaWebExtensionPromptFeature(
                                     source = mozilla.components.browser.state.state.SessionState.Source.Internal.Menu,
                                     selectTab = true,
                                     private = mode,
+                                    ellaForcePrivate = true,
                                 )
                         if (existing != null) context.components.tabsUseCases.selectTab(tabId)
                         context.components.appStore.dispatch(

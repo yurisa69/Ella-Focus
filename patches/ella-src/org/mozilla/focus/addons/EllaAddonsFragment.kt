@@ -164,6 +164,7 @@ class EllaAddonsFragment : BaseComposeFragment() {
                                 source = SessionState.Source.Internal.Menu,
                                 selectTab = true,
                                 private = mode,
+                                ellaForcePrivate = true,
                             )
                     if (existing != null) components.tabsUseCases.selectTab(tabId)
                     components.appStore.dispatch(AppAction.OpenTab(tabId))
