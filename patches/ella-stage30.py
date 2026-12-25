@@ -88,7 +88,15 @@ patch(
     "runtime 选项页内部承载",
 )
 # 3. 返回分发：popup/内部设置页先走页面历史，无历史弹出回上一页。
-patch(
+# 该锚点在 MainActivity 出现两次（返回处理与另一处查找），只替换第一处。
+def patch_first(p, old, new, label):
+    s = p.read_text()
+    assert s.count(old) >= 1, (label, s.count(old), p)
+    p.write_text(s.replace(old, new, 1))
+    print("补丁OK", label)
+
+
+patch_first(
     main,
     """        val browserFragment = fragmentManager.findFragmentByTag(BrowserFragment.FRAGMENT_TAG) as BrowserFragment?""",
     """        val addonFragment =
