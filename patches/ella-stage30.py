@@ -88,18 +88,18 @@ patch(
     "runtime 选项页内部承载",
 )
 # 3. 返回分发：popup/内部设置页先走页面历史，无历史弹出回上一页。
-# 该锚点在 MainActivity 出现两次（返回处理与另一处查找），只替换第一处。
-def patch_first(p, old, new, label):
-    s = p.read_text()
-    assert s.count(old) >= 1, (label, s.count(old), p)
-    p.write_text(s.replace(old, new, 1))
-    print("补丁OK", label)
-
-
-patch_first(
+# 锚点带 handleBackPressed 上下文唯一匹配（裸锚点行在 onPause 也出现，
+# 此前 patch_first 误插进 onPause 带 return 跳过 super.onPause）。
+patch(
     main,
-    """        val browserFragment = fragmentManager.findFragmentByTag(BrowserFragment.FRAGMENT_TAG) as BrowserFragment?""",
-    """        val addonFragment =
+    """    private fun handleBackPressed() {
+        val fragmentManager = supportFragmentManager
+
+        val urlInputFragment = fragmentManager.findFragmentByTag(UrlInputFragment.FRAGMENT_TAG) as UrlInputFragment?""",
+    """    private fun handleBackPressed() {
+        val fragmentManager = supportFragmentManager
+
+        val addonFragment =
             fragmentManager.findFragmentByTag(
                 org.mozilla.focus.addons.EllaWebExtensionActionPopupFragment.FRAGMENT_TAG,
             ) as org.mozilla.focus.addons.EllaAddonPopupBaseFragment?
@@ -113,7 +113,7 @@ patch_first(
             return
         }
 
-        val browserFragment = fragmentManager.findFragmentByTag(BrowserFragment.FRAGMENT_TAG) as BrowserFragment?""",
+        val urlInputFragment = fragmentManager.findFragmentByTag(UrlInputFragment.FRAGMENT_TAG) as UrlInputFragment?""",
     "扩展承载返回分发",
 )
 assert "EllaAddonSessionFragment" not in main.read_text(), "薄页面残留"
