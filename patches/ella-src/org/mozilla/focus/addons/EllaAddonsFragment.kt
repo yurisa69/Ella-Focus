@@ -85,18 +85,26 @@ class EllaAddonsFragment : BaseComposeFragment() {
     private var currentAdapter: AddonsManagerAdapter? = null
 
     private fun refreshCurrent() {
+        if (!isAdded) return
         currentAdapter?.let { refresh(it) }
     }
 
     private fun refresh(adapter: AddonsManagerAdapter) {
+        val addonManager = requireContext().components.addonManager
         lifecycleScope.launch {
             val addons =
                 withContext(Dispatchers.IO) {
-                    runCatching { requireContext().components.addonManager.getAddons() }
-                        .getOrDefault(emptyList())
+                    runCatching { addonManager.getAddons() }.getOrDefault(emptyList())
                 }
+            // 异步回来页面已正常退出：丢弃回调，不操作已销毁视图。
+            if (!isAdded) return@launch
             adapter.updateAddons(addons)
         }
+    }
+
+    override fun onDestroyView() {
+        currentAdapter = null
+        super.onDestroyView()
     }
 
     private fun showDetail(addon: Addon) {
@@ -106,11 +114,19 @@ class EllaAddonsFragment : BaseComposeFragment() {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (installed.enabled) {
             actions += getString(R.string.ella_addons_disable) to {
-                components.addonManager.disableAddon(addon, onSuccess = { refreshCurrent() })
+                components.addonManager.disableAddon(
+                    addon,
+                    onSuccess = { refreshCurrent() },
+                    onError = { toast(getString(R.string.ella_addons_install_failed)); refreshCurrent() },
+                )
             }
         } else {
             actions += getString(R.string.ella_addons_enable) to {
-                components.addonManager.enableAddon(addon, onSuccess = { refreshCurrent() })
+                components.addonManager.enableAddon(
+                    addon,
+                    onSuccess = { refreshCurrent() },
+                    onError = { toast(getString(R.string.ella_addons_install_failed)); refreshCurrent() },
+                )
             }
         }
         val privateLabel =
@@ -127,6 +143,7 @@ class EllaAddonsFragment : BaseComposeFragment() {
                 addon,
                 target,
                 onSuccess = { refreshCurrent() },
+                onError = { toast(getString(R.string.ella_addons_install_failed)); refreshCurrent() },
             )
         }
         installed.optionsPageUrl?.let { url ->
@@ -135,7 +152,7 @@ class EllaAddonsFragment : BaseComposeFragment() {
                 // uBlock Origin / 篡改猴的导入恢复文件选择点了没反应；
                 // 真标签页有文件选择、下载与权限提示全套。
                 val tabId =
-                    components.tabsUseCases.addTab(
+                    components.tabsUseCases.selectOrAddTab(
                         url = url,
                         source = SessionState.Source.Internal.Menu,
                         selectTab = true,
@@ -147,7 +164,11 @@ class EllaAddonsFragment : BaseComposeFragment() {
             }
         }
         actions += getString(R.string.ella_addons_uninstall) to {
-            components.addonManager.uninstallAddon(addon, onSuccess = { refreshCurrent() })
+            components.addonManager.uninstallAddon(
+                    addon,
+                    onSuccess = { refreshCurrent() },
+                    onError = { toast(getString(R.string.ella_addons_install_failed)); refreshCurrent() },
+                )
         }
         AlertDialog.Builder(requireContext())
             .setTitle(name)
@@ -156,6 +177,7 @@ class EllaAddonsFragment : BaseComposeFragment() {
     }
 
     private fun toast(message: String) {
-        Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+        val ctx = context ?: return
+        Toast.makeText(ctx, message, Toast.LENGTH_LONG).show()
     }
 }

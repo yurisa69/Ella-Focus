@@ -42,7 +42,7 @@ patch(
                 // Ella：选项页在真标签页打开并跟随当前模式（同正式版），
                 // 不走薄页面、不强制隐私分区。
                 val tabId =
-                    components.tabsUseCases.addTab(
+                    components.tabsUseCases.selectOrAddTab(
                         url = page.url,
                         source = mozilla.components.browser.state.state.SessionState.Source.Internal.Menu,
                         selectTab = true,

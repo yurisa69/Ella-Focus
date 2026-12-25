@@ -51,6 +51,7 @@ class EllaWebExtensionPromptFeature(
     private var reviewScope: CoroutineScope? = null
     private var downloadOperation: CancellableOperation? = null
     private var downloadDialog: AlertDialog? = null
+    private val pendingQueue = ArrayDeque<() -> Unit>()
 
     override fun start() {
         scope =
@@ -81,6 +82,27 @@ class EllaWebExtensionPromptFeature(
                     .filterNotNull()
                     .collect { extensionId -> handleUpdateReview(extensionId) }
             }
+    }
+
+    private fun showOrQueue(tag: String, show: () -> Unit) {
+        // 已有对话框或状态已保存时排队，对话框销毁后依次处理，请求不悬挂不丢失。
+        if (fragmentManager.findFragmentByTag(tag) != null || fragmentManager.isStateSaved) {
+            pendingQueue.addLast { showOrQueue(tag, show) }
+            fragmentManager.registerFragmentLifecycleCallbacks(
+                object : androidx.fragment.app.FragmentManager.FragmentLifecycleCallbacks() {
+                    override fun onFragmentDestroyed(
+                        fm: FragmentManager,
+                        fragment: androidx.fragment.app.Fragment,
+                    ) {
+                        fm.unregisterFragmentLifecycleCallbacks(this)
+                        if (pendingQueue.isNotEmpty()) pendingQueue.removeFirst().invoke()
+                    }
+                },
+                false,
+            )
+        } else {
+            show()
+        }
     }
 
     override fun stop() {
@@ -138,7 +160,7 @@ class EllaWebExtensionPromptFeature(
         dataCollectionPermissions: List<String>,
         mode: PermissionsDialogMode,
     ) {
-        if (fragmentManager.findFragmentByTag(PERMISSIONS_TAG) != null) return
+        showOrQueue(PERMISSIONS_TAG) {
         PermissionsDialogFragment.newInstance(
                 addon = addon,
                 mode = mode,
@@ -156,6 +178,7 @@ class EllaWebExtensionPromptFeature(
                 },
             )
             .show(fragmentManager, PERMISSIONS_TAG)
+        }
     }
 
     private fun confirmPermissions(
@@ -179,18 +202,30 @@ class EllaWebExtensionPromptFeature(
     }
 
     private fun showPostInstallation(addon: Addon) {
-        if (fragmentManager.findFragmentByTag(POST_INSTALL_TAG) != null) {
-            consume()
-            return
-        }
+        showOrQueue(POST_INSTALL_TAG) {
         AddonInstallationDialogFragment.newInstance(
                 addon = addon,
                 promptsStyling = AddonDialogFragment.PromptsStyling(Gravity.BOTTOM, true),
                 onDismissed = { consume() },
                 onConfirmButtonClicked = { consume() },
-                onExtensionSettingsLinkClicked = { consume() },
+                onExtensionSettingsLinkClicked = {
+                    consume()
+                    addon.installedState?.optionsPageUrl?.let { url ->
+                        val tabId =
+                            context.components.tabsUseCases.selectOrAddTab(
+                                url = url,
+                                source = mozilla.components.browser.state.state.SessionState.Source.Internal.Menu,
+                                selectTab = true,
+                                private = context.settings.ellaPrivacyMode,
+                            )
+                        context.components.appStore.dispatch(
+                            org.mozilla.focus.state.AppAction.OpenTab(tabId),
+                        )
+                    }
+                },
             )
             .show(fragmentManager, POST_INSTALL_TAG)
+        }
     }
 
     private fun handleUpdateReview(extensionId: String) {
@@ -198,7 +233,7 @@ class EllaWebExtensionPromptFeature(
         val pending = store.state.pendingExtensionUpdates[extensionId] ?: return
         val extension = WebExtensionSupport.installedExtensions[extensionId] ?: return
         val addon = Addon.newFromWebExtension(extension, addonManager.toInstalledState(extension))
-        if (fragmentManager.findFragmentByTag(PERMISSIONS_TAG) != null) return
+        showOrQueue(PERMISSIONS_TAG) {
         PermissionsDialogFragment.newInstance(
                 addon = addon,
                 mode = PermissionsDialogMode.UPDATE,
@@ -208,8 +243,15 @@ class EllaWebExtensionPromptFeature(
                 dataCollectionPermissions = pending.dataCollectionPermissions,
                 promptsStyling = AddonDialogFragment.PromptsStyling(Gravity.BOTTOM, true),
                 onPositiveButtonClicked = { _, _, _ -> acceptUpdate(pending) },
+                onNegativeButtonClicked = { rejectUpdate(pending) },
             )
             .show(fragmentManager, PERMISSIONS_TAG)
+        }
+    }
+
+    private fun rejectUpdate(pending: PendingExtensionUpdate) {
+        store.dispatch(WebExtensionAction.RemovePendingExtensionUpdateAction(pending.extensionId))
+        pending.complete(granted = false)
     }
 
     private fun acceptUpdate(pending: PendingExtensionUpdate) {
@@ -235,6 +277,7 @@ class EllaWebExtensionPromptFeature(
                         context.getString(addonsR.string.mozac_feature_addons_extension_failed_to_install)
                     }
             }
+        if (fragmentManager.isStateSaved) return
         AlertDialog.Builder(context)
             .setTitle(addonsR.string.mozac_feature_addons_cant_install_extension)
             .setMessage(message)

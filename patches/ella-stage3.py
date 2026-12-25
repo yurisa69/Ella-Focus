@@ -122,7 +122,7 @@ patch(
         WebExtensionSupport.initialize(
             components.engine,
             components.store,
-            isInPrivateBrowsingMode = { true },
+            isInPrivateBrowsingMode = { components.settings.ellaPrivacyMode },
             onNewTabOverride = { _, engineSession, url, selected, isPrivate ->
                 components.tabsUseCases.addTab(
                     url = url,
@@ -311,6 +311,9 @@ patch(
 
         lifecycle.addObserver(
             mozilla.components.support.webextensions.WebExtensionPopupObserver(components.store, { state ->
+                // 状态已保存时提交事务必闪退；此时不打开，popupSession 保留在 store，
+                // 回前台后再次点击扩展图标重新触发，不丢状态。
+                if (!supportFragmentManager.isStateSaved) {
                 supportFragmentManager
                     .beginTransaction()
                     .replace(
@@ -319,6 +322,7 @@ patch(
                     )
                     .addToBackStack(null)
                     .commit()
+                }
             })
         )
         lifecycle.addObserver(
