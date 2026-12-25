@@ -16,6 +16,7 @@ import java.util.Locale
 object EllaCrashLog {
 
     private const val FILE_NAME = "crash.log"
+    private const val BREADCRUMB_FILE_NAME = "breadcrumb.log"
 
     fun file(context: Context): File = File(context.filesDir, FILE_NAME)
 
@@ -24,6 +25,38 @@ object EllaCrashLog {
 
     fun clear(context: Context) {
         runCatching { file(context).delete() }
+        runCatching { breadcrumbFile(context).delete() }
+    }
+
+    fun breadcrumbFile(context: Context): File = File(context.filesDir, BREADCRUMB_FILE_NAME)
+
+    /** 同步追加面包屑并 flush 落盘：原生崩溃/进程被杀/finish 退出也能留下最后一步。 */
+    @Synchronized
+    fun breadcrumb(context: Context, step: String) {
+        runCatching {
+            val time =
+                SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()).format(Date())
+            java.io.FileOutputStream(breadcrumbFile(context.applicationContext), true).use { out ->
+                out.write("$time $step\n".toByteArray(Charsets.UTF_8))
+                out.flush()
+                out.fd.sync()
+            }
+        }
+    }
+
+    fun readBreadcrumb(context: Context): String =
+        runCatching { breadcrumbFile(context).takeIf { it.exists() }?.readText() }
+            .getOrNull().orEmpty()
+
+    fun readCombined(context: Context): String {
+        val crash = read(context)
+        val crumbs = readBreadcrumb(context)
+        return buildString {
+            append("== 崩溃日志 ==\n")
+            append(crash.ifEmpty { "暂无崩溃日志" })
+            append("\n\n== 面包屑（返回链路） ==\n")
+            append(crumbs.ifEmpty { "暂无面包屑" })
+        }
     }
 
     fun install(context: Context) {

@@ -38,7 +38,7 @@ class EllaCrashLogFragment : BaseComposeFragment() {
     @Composable
     override fun Content() {
         val context = LocalContext.current
-        var log by remember { mutableStateOf(EllaCrashLog.read(context)) }
+        var log by remember { mutableStateOf(EllaCrashLog.readCombined(context)) }
         Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
             Row {
                 Button(
@@ -48,7 +48,7 @@ class EllaCrashLogFragment : BaseComposeFragment() {
                         clipboard.setPrimaryClip(ClipData.newPlainText("Ella 崩溃日志", log))
                         Toast.makeText(context, "已复制崩溃日志", Toast.LENGTH_SHORT).show()
                     },
-                    enabled = log.isNotEmpty(),
+                    enabled = true,
                 ) {
                     Text("复制")
                 }
@@ -57,14 +57,14 @@ class EllaCrashLogFragment : BaseComposeFragment() {
                         EllaCrashLog.clear(context)
                         log = ""
                     },
-                    enabled = log.isNotEmpty(),
+                    enabled = true,
                 ) {
                     Text("清空")
                 }
             }
             SelectionContainer {
                 Text(
-                    text = log.ifEmpty { "暂无崩溃日志" },
+                    text = log,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
                     modifier = Modifier.verticalScroll(rememberScrollState()).padding(top = 12.dp),
