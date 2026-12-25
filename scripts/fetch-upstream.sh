@@ -160,6 +160,7 @@ mkdir -p mobile/android/focus-android/app/src/main/java/org/mozilla/focus/crash
 cp "$ROOT"/patches/ella-src/org/mozilla/focus/crash/*.kt mobile/android/focus-android/app/src/main/java/org/mozilla/focus/crash/
 python3 "$ROOT/patches/ella-stage32.py"
 python3 "$ROOT/patches/ella-stage33.py"
+python3 "$ROOT/patches/ella-stage34.py"
 echo "阶段9补丁已应用"
 
 # 补丁5：release 固定签名注入（只动构建配置）。
