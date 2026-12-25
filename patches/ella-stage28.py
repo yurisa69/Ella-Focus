@@ -41,13 +41,20 @@ patch(
     """            mozilla.components.support.webextensions.WebExtensionOptionsPageObserver(components.store, { page ->
                 // Ella：选项页在真标签页打开并跟随当前模式（同正式版），
                 // 不走薄页面、不强制隐私分区。
+                val mode = components.settings.ellaPrivacyMode
+                val existing =
+                    components.store.state.tabs.firstOrNull {
+                        it.content.url == page.url && it.content.private == mode
+                    }
                 val tabId =
-                    components.tabsUseCases.selectOrAddTab(
-                        url = page.url,
-                        source = mozilla.components.browser.state.state.SessionState.Source.Internal.Menu,
-                        selectTab = true,
-                        private = components.settings.ellaPrivacyMode,
-                    )
+                    existing?.id
+                        ?: components.tabsUseCases.addTab(
+                            url = page.url,
+                            source = mozilla.components.browser.state.state.SessionState.Source.Internal.Menu,
+                            selectTab = true,
+                            private = mode,
+                        )
+                if (existing != null) components.tabsUseCases.selectTab(tabId)
                 components.appStore.dispatch(
                     org.mozilla.focus.state.AppAction.OpenTab(tabId),
                 )

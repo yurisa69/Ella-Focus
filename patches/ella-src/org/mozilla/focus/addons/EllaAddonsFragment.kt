@@ -151,15 +151,21 @@ class EllaAddonsFragment : BaseComposeFragment() {
                 // 选项页在真标签页打开：薄页面没接 PromptFeature，
                 // uBlock Origin / 篡改猴的导入恢复文件选择点了没反应；
                 // 真标签页有文件选择、下载与权限提示全套。
+                // 复用已有选项页标签，跟随当前模式，不强制隐私分区。
+                val mode = requireContext().settings.ellaPrivacyMode
+                val existing =
+                    components.store.state.tabs.firstOrNull {
+                        it.content.url == url && it.content.private == mode
+                    }
                 val tabId =
-                    components.tabsUseCases.selectOrAddTab(
-                        url = url,
-                        source = SessionState.Source.Internal.Menu,
-                        selectTab = true,
-                        // 跟随当前模式：普通模式普通标签、隐私模式隐私标签，
-                        // 与正式版一致，不强制隐私分区。
-                        private = requireContext().settings.ellaPrivacyMode,
-                    )
+                    existing?.id
+                        ?: components.tabsUseCases.addTab(
+                            url = url,
+                            source = SessionState.Source.Internal.Menu,
+                            selectTab = true,
+                            private = mode,
+                        )
+                if (existing != null) components.tabsUseCases.selectTab(tabId)
                 components.appStore.dispatch(AppAction.OpenTab(tabId))
             }
         }
@@ -167,7 +173,7 @@ class EllaAddonsFragment : BaseComposeFragment() {
             components.addonManager.uninstallAddon(
                     addon,
                     onSuccess = { refreshCurrent() },
-                    onError = { toast(getString(R.string.ella_addons_install_failed)); refreshCurrent() },
+                    onError = { _, _ -> toast(getString(R.string.ella_addons_install_failed)); refreshCurrent() },
                 )
         }
         AlertDialog.Builder(requireContext())
