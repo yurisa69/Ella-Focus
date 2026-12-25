@@ -149,10 +149,10 @@ class EllaAddonsFragment : BaseComposeFragment() {
         installed.optionsPageUrl?.let { url ->
             actions += getString(R.string.ella_addons_options) to {
                 // 照正式版分流：openOptionsPageInTab=true 走真标签页并复用
-                // 已有标签、固定隐私分区；false 走内部设置页完整承载
+                // 已有标签、跟随当前模式；false 走内部设置页完整承载
                 // （EllaAddonInternalSettingsFragment）。
                 if (installed.openOptionsPageInTab) {
-                    val mode = true // Ella：扩展配置固定隐私分区
+                    val mode = requireContext().settings.ellaPrivacyMode
                     val existing =
                         components.store.state.tabs.firstOrNull {
                             it.content.url == url && it.content.private == mode
@@ -164,7 +164,6 @@ class EllaAddonsFragment : BaseComposeFragment() {
                                 source = SessionState.Source.Internal.Menu,
                                 selectTab = true,
                                 private = mode,
-                                ellaForcePrivate = true,
                             )
                     if (existing != null) components.tabsUseCases.selectTab(tabId)
                     components.appStore.dispatch(AppAction.OpenTab(tabId))

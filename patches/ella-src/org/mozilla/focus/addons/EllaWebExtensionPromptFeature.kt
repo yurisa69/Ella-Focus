@@ -211,7 +211,7 @@ class EllaWebExtensionPromptFeature(
                 onExtensionSettingsLinkClicked = {
                     consume()
                     addon.installedState?.optionsPageUrl?.let { url ->
-                        val mode = true // Ella：扩展配置固定隐私分区
+                        val mode = context.settings.ellaPrivacyMode
                         val existing =
                             context.components.store.state.tabs.firstOrNull {
                                 it.content.url == url && it.content.private == mode
@@ -223,7 +223,6 @@ class EllaWebExtensionPromptFeature(
                                     source = mozilla.components.browser.state.state.SessionState.Source.Internal.Menu,
                                     selectTab = true,
                                     private = mode,
-                                    ellaForcePrivate = true,
                                 )
                         if (existing != null) context.components.tabsUseCases.selectTab(tabId)
                         context.components.appStore.dispatch(
