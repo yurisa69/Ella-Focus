@@ -15,7 +15,7 @@ import org.mozilla.focus.ext.components
 /**
  * 扩展内部设置页承载（openOptionsPageInTab=false 时），移植自正式版
  * AddonInternalSettingsFragment（FIREFOX_162_0_2_RELEASE）：自建会话
- * 跟随当前普通/隐私模式，返回先走页面历史、无历史回上一页。
+ * 固定普通分区，返回先走页面历史、无历史回上一页。
  * openOptionsPageInTab=true 的扩展（如篡改猴）走真标签页，不进这里。
  */
 class EllaAddonInternalSettingsFragment : EllaAddonPopupBaseFragment() {
