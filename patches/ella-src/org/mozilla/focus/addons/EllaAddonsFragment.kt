@@ -148,25 +148,36 @@ class EllaAddonsFragment : BaseComposeFragment() {
         }
         installed.optionsPageUrl?.let { url ->
             actions += getString(R.string.ella_addons_options) to {
-                // 选项页在真标签页打开：薄页面没接 PromptFeature，
-                // uBlock Origin / 篡改猴的导入恢复文件选择点了没反应；
-                // 真标签页有文件选择、下载与权限提示全套。
-                // 复用已有选项页标签，跟随当前模式，不强制隐私分区。
-                val mode = requireContext().settings.ellaPrivacyMode
-                val existing =
-                    components.store.state.tabs.firstOrNull {
-                        it.content.url == url && it.content.private == mode
-                    }
-                val tabId =
-                    existing?.id
-                        ?: components.tabsUseCases.addTab(
-                            url = url,
-                            source = SessionState.Source.Internal.Menu,
-                            selectTab = true,
-                            private = mode,
+                // 照正式版分流：openOptionsPageInTab=true 走真标签页并复用
+                // 已有标签、跟随当前模式；false 走内部设置页完整承载
+                // （EllaAddonInternalSettingsFragment）。
+                if (installed.openOptionsPageInTab) {
+                    val mode = requireContext().settings.ellaPrivacyMode
+                    val existing =
+                        components.store.state.tabs.firstOrNull {
+                            it.content.url == url && it.content.private == mode
+                        }
+                    val tabId =
+                        existing?.id
+                            ?: components.tabsUseCases.addTab(
+                                url = url,
+                                source = SessionState.Source.Internal.Menu,
+                                selectTab = true,
+                                private = mode,
+                            )
+                    if (existing != null) components.tabsUseCases.selectTab(tabId)
+                    components.appStore.dispatch(AppAction.OpenTab(tabId))
+                } else {
+                    parentFragmentManager
+                        .beginTransaction()
+                        .replace(
+                            R.id.container,
+                            EllaAddonInternalSettingsFragment.settings(addon.id, url),
+                            EllaAddonInternalSettingsFragment.FRAGMENT_TAG,
                         )
-                if (existing != null) components.tabsUseCases.selectTab(tabId)
-                components.appStore.dispatch(AppAction.OpenTab(tabId))
+                        .addToBackStack(null)
+                        .commit()
+                }
             }
         }
         actions += getString(R.string.ella_addons_uninstall) to {
