@@ -148,10 +148,6 @@ class EllaAddonsFragment : BaseComposeFragment() {
         }
         installed.optionsPageUrl?.let { url ->
             actions += getString(R.string.ella_addons_options) to {
-                org.mozilla.focus.crash.EllaCrashLog.breadcrumb(
-                    requireContext(),
-                    "打开扩展设置页 inTab=${installed.openOptionsPageInTab}",
-                )
                 // 照正式版分流：openOptionsPageInTab=true 走真标签页并复用
                 // 已有标签、跟随当前模式；false 走内部设置页完整承载
                 // （EllaAddonInternalSettingsFragment）。
