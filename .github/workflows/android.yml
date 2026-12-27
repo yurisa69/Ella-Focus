@@ -1,4 +1,4 @@
-name: Ella Android
+name: Ella Focus Android
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: ella-android-${{ github.ref }}
+  group: ella-focus-android-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -20,11 +20,11 @@ jobs:
       MOZ_BUILD_DATE: "20261218144139"
       GRADLE_OPTS: "-Xmx2g -Dorg.gradle.daemon=false"
     steps:
-      - name: 检出 Ella
+      - name: 检出 Ella Focus
         uses: actions/checkout@v4
 
       # 加密 keystore 的 base64 随仓库 patches/ella-release.keystore.b64 分发
-      # （PKCS12 本身强密码加密），只需一个 Secret 存密码，别名固定 Ella。
+      # （PKCS12 本身强密码加密），只需一个 Secret 存密码，别名固定 EllaFocus。
       - name: 检查签名 Secret 是否配置
         env:
           ELLA_KEYSTORE_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
@@ -73,13 +73,13 @@ jobs:
           chmod 600 "$keystore"
           echo "ELLA_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
           cert="$(keytool -list -v -keystore "$keystore" -storetype PKCS12 \
-            -storepass "$ELLA_KEYSTORE_PASSWORD" -alias Ella)"
+            -storepass "$ELLA_KEYSTORE_PASSWORD" -alias EllaFocus)"
           echo "$cert" | grep -E 'Alias name|Owner:|Valid from'
-          if ! echo "$cert" | grep -q 'Owner: CN=Ella'; then
-            echo "::error::签名不一致：keystore 证书不是 CN=Ella，请检查 patches/ella-release.keystore.b64 是否为 Ella 固定签名"
+          if ! echo "$cert" | grep -q 'Owner: CN=EllaFocus'; then
+            echo "::error::签名不一致：keystore 证书不是 CN=EllaFocus，请检查 patches/ella-release.keystore.b64 是否为 Ella Focus 固定签名"
             exit 1
           fi
-          echo "签名密钥校验通过：CN=Ella"
+          echo "签名密钥校验通过：CN=EllaFocus"
 
       - name: 接受 Android SDK 许可
         run: |
@@ -106,15 +106,15 @@ jobs:
           upstream/objdir-ella/glean-venv/bin/python -m pip install --disable-pip-version-check glean-parser==22.1.2
           upstream/objdir-ella/glean-venv/bin/python -c "import glean_parser; print('glean_parser import OK')"
 
-      # release 变体 assembleFocusRelease：包名 com.ella.browser，
+      # release 变体 assembleFocusRelease：包名 com.ella.focus，
       # 上游默认开启 R8 minify + shrinkResources（勿传 -PdisableOptimization）。
       # versionName 上游只认 -PversionName 属性，不传则为空，故从 upstream.lock 注入。
       # 签名由 fetch-upstream.sh 补丁5 读 ELLA_* 环境变量注入 signingConfigs.ella。
-      - name: 构建 Ella arm64 正式版 APK
+      - name: 构建 Ella Focus arm64 正式版 APK
         working-directory: upstream/mobile/android/focus-android
         env:
           ELLA_KEYSTORE_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
-          ELLA_KEY_ALIAS: Ella
+          ELLA_KEY_ALIAS: EllaFocus
           ELLA_KEY_PASSWORD: ${{ secrets.ELLA_KEYSTORE_PASSWORD }}
           ELLA_VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -137,8 +137,8 @@ jobs:
           aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort | tail -1)"
           badging="$("$aapt2" dump badging "$apk")"
           echo "$badging" | head -5
-          echo "$badging" | grep -q "package: name='com.ella.browser'" || {
-            echo "::error::包名不一致：期望 com.ella.browser"; exit 1; }
+          echo "$badging" | grep -q "package: name='com.ella.focus'" || {
+            echo "::error::包名不一致：期望 com.ella.focus"; exit 1; }
           echo "$badging" | grep -q "versionName='$ELLA_VERSION'" || {
             echo "::error::版本号不一致：期望 $ELLA_VERSION"; exit 1; }
           if echo "$badging" | grep -q 'application-debuggable'; then
@@ -147,15 +147,15 @@ jobs:
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -1)"
           certs="$("$apksigner" verify --print-certs "$apk")"
           echo "$certs" | head -5
-          if ! echo "$certs" | grep -q 'CN=Ella'; then
-            echo "::error::签名不一致：APK 证书不是 CN=Ella，拒绝发行（可能签名未配置或 Secret 填错）"
+          if ! echo "$certs" | grep -q 'CN=EllaFocus'; then
+            echo "::error::签名不一致：APK 证书不是 CN=EllaFocus，拒绝发行（可能签名未配置或 Secret 填错）"
             exit 1
           fi
-          echo "签名校验通过：CN=Ella"
+          echo "签名校验通过：CN=EllaFocus"
           unzip -l "$apk" | grep -E 'lib/[^/]+/' | awk '{print $4}' | cut -d/ -f2 | sort -u
-          apk_name="Ella-$ELLA_VERSION-arm64-v8a.apk"
+          apk_name="Ella-Focus-$ELLA_VERSION-arm64-v8a.apk"
           cp "$apk" "$apk_name"
-          apk_file="Ella-Stable-v$ELLA_VERSION-arm64-v8a.zip"
+          apk_file="Ella-Focus-Stable-v$ELLA_VERSION-arm64-v8a.zip"
           zip -9 "$apk_file" "$apk_name"
           sha256="$(sha256sum "$apk_file" | cut -d' ' -f1)"
           echo "SHA256：$sha256"
@@ -171,8 +171,8 @@ jobs:
         run: |
           set -euo pipefail
           date_tag="$(date -u +%Y%m%d)"
-          tag="ella-v$ELLA_VERSION-$date_tag-$GITHUB_RUN_NUMBER"
-          title="Ella $ELLA_VERSION ($date_tag #$GITHUB_RUN_NUMBER)"
+          tag="ella-focus-v$ELLA_VERSION-$date_tag-$GITHUB_RUN_NUMBER"
+          title="Ella Focus $ELLA_VERSION ($date_tag #$GITHUB_RUN_NUMBER)"
           # 发行说明取仓库根 RELEASE_NOTES.md，每次发行前更新本次改动；
           # 包名版本签名等固定信息由工作流追加在说明尾部。
           test -s RELEASE_NOTES.md || {
@@ -183,8 +183,8 @@ jobs:
           ## 构建信息
 
           - 版本：$ELLA_VERSION
-          - 包名：com.ella.browser
-          - 签名：CN=Ella（固定签名，可覆盖升级）
+          - 包名：com.ella.focus
+          - 签名：CN=EllaFocus（固定签名，可覆盖升级）
           - 提交：$GITHUB_SHA
           - SHA256：$APK_SHA256
           EOF
