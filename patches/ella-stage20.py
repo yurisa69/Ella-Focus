@@ -145,7 +145,7 @@ patch(
     FOCUS / "app/src/main/res/values/strings.xml",
     "</resources>",
     """    <string name="ella_background_playback_title">在后台播放</string>
-    <string name="ella_background_playback_summary">当您切换到 Ella 或其他应用程序的另一个标签或设备屏幕关闭时，允许继续播放音频。</string>
+    <string name="ella_background_playback_summary">当您切换到 Ella Focus 或其他应用程序的另一个标签或设备屏幕关闭时，允许继续播放音频。</string>
 </resources>""",
     "后台播放文案",
 )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ella 阶段3补丁：应用名 Ella + WebExtensions 扩展最小闭环。
+"""Ella Focus 阶段3补丁：应用名 Ella Focus + WebExtensions 扩展最小闭环。
 
 在上游稀疏取片根目录运行，逐处断言锚点唯一，锚点对不上直接失败，
 避免上游升版后静默打错。新增 Kotlin 文件在 ella-src/ 下，由
@@ -24,7 +24,7 @@ def kt(rel: str) -> pathlib.Path:
     return FOCUS / "app/src/main/java/org/mozilla/focus" / rel
 
 
-# 1. 应用名 Ella（桌面名唯一决定处 app.xml，beta/nightly 覆盖同步）
+# 1. 应用名 Ella Focus（桌面名唯一决定处 app.xml，beta/nightly 覆盖同步；与正式版 Ella 并存）
 for rel, old in [
     ("app/src/main/res/values/app.xml", "Firefox Focus"),
     ("app/src/focusBeta/res/values/app.xml", "Firefox Focus Beta"),
@@ -32,7 +32,7 @@ for rel, old in [
 ]:
     p = FOCUS / rel
     text = p.read_text()
-    text = text.replace(f">{old}<", ">Ella<").replace(">Focus<", ">Ella<")
+    text = text.replace(f">{old}<", ">Ella Focus<").replace(">Focus<", ">Ella Focus<")
     assert "Firefox" not in text, f"应用名残留：{rel}"
     p.write_text(text)
     print(f"补丁OK 应用名 {rel}")

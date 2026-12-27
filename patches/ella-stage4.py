@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ella 阶段4补丁：只留谷歌、包名 com.ella.browser、删搜索建议、首页狐狸按钮、去遥测。"""
+"""Ella 阶段4补丁：只留谷歌、包名 com.ella.focus、删搜索建议、首页狐狸按钮、去遥测。"""
 import pathlib
 
 ROOT = pathlib.Path.cwd()
@@ -24,7 +24,7 @@ def kt(rel: str) -> pathlib.Path:
 # ===== 阶段4片段 A =====
 # Ella 阶段4子任务A补丁片段：将合并进 ella-stage4.py。
 # 沿用 stage3 的 patch()/kt()/FOCUS/ROOT 约定，本片段不重复定义、不 import。
-# 内容：1) 搜索引擎只留谷歌；2) 包名 com.ella.browser + 划词标签 Ella。
+# 内容：1) 搜索引擎只留谷歌；2) 包名 com.ella.focus + 划词标签 Ella Focus。
 # 每处锚点均已对上游源码逐处核对唯一性（shortcuts 每文件 targetPackage
 # 出现 2 次，单独断言次数后整体替换）。
 
@@ -342,17 +342,17 @@ private fun restoreSearchDefaults(store: BrowserStore, useCases: SearchUseCases)
 )
 
 # ---------------------------------------------------------------------------
-# 2. 包名 com.ella.browser + 划词标签 Ella
+# 2. 包名 com.ella.focus + 划词标签 Ella Focus
 # ---------------------------------------------------------------------------
 
-# 2.1 applicationId 改 com.ella.browser，并去掉 focus flavor 的 ".focus"
-# 后缀，否则正式版包名会变成 com.ella.browser.focus。
-# 改后：release=com.ella.browser，debug/beta/nightly 各带原后缀。
+# 2.1 applicationId 改 com.ella.focus，并去掉 focus flavor 的 ".focus"
+# 后缀，否则正式版包名会变成 com.ella.focus.focus。
+# 改后：release=com.ella.focus，debug/beta/nightly 各带原后缀。
 patch(
     FOCUS / "app/build.gradle",
     '        applicationId "org.mozilla"',
-    '        applicationId "com.ella.browser"',
-    "applicationId com.ella.browser",
+    '        applicationId "com.ella.focus"',
+    "applicationId com.ella.focus",
 )
 patch(
     FOCUS / "app/build.gradle",
@@ -369,10 +369,10 @@ patch(
 
 # 2.2 shortcuts.xml 的 targetPackage 跟新包名（每文件 2 处，断言后全替换）。
 for _s4a_rel, _s4a_old_pkg, _s4a_new_pkg in [
-    ("app/src/focusRelease/res/xml/shortcuts.xml", "org.mozilla.focus", "com.ella.browser"),
-    ("app/src/focusDebug/res/xml/shortcuts.xml", "org.mozilla.focus.debug", "com.ella.browser.debug"),
-    ("app/src/focusBeta/res/xml/shortcuts.xml", "org.mozilla.focus.beta", "com.ella.browser.beta"),
-    ("app/src/focusNightly/res/xml/shortcuts.xml", "org.mozilla.focus.nightly", "com.ella.browser.nightly"),
+    ("app/src/focusRelease/res/xml/shortcuts.xml", "org.mozilla.focus", "com.ella.focus"),
+    ("app/src/focusDebug/res/xml/shortcuts.xml", "org.mozilla.focus.debug", "com.ella.focus.debug"),
+    ("app/src/focusBeta/res/xml/shortcuts.xml", "org.mozilla.focus.beta", "com.ella.focus.beta"),
+    ("app/src/focusNightly/res/xml/shortcuts.xml", "org.mozilla.focus.nightly", "com.ella.focus.nightly"),
 ]:
     _s4a_path = FOCUS / _s4a_rel
     _s4a_text = _s4a_path.read_text()
@@ -389,33 +389,33 @@ for _s4a_rel, _s4a_labels in [
     (
         "app/src/main/res/values/strings.xml",
         [
-            ("text_selection_search_action_focus", "Search in Focus", "Search in Ella"),
-            ("text_selection_search_action_focus_beta", "Search in Focus Beta", "Search in Ella Beta"),
-            ("text_selection_search_action_focus_nightly", "Search in Focus Nightly", "Search in Ella Nightly"),
+            ("text_selection_search_action_focus", "Search in Focus", "Search in Ella Focus"),
+            ("text_selection_search_action_focus_beta", "Search in Focus Beta", "Search in Ella Focus Beta"),
+            ("text_selection_search_action_focus_nightly", "Search in Focus Nightly", "Search in Ella Focus Nightly"),
         ],
     ),
     (
         "app/src/main/res/values-zh-rCN/strings.xml",
         [
-            ("text_selection_search_action_focus", "Focus · 搜索", "Ella · 搜索"),
-            ("text_selection_search_action_focus_beta", "Focus Beta · 搜索", "Ella Beta · 搜索"),
-            ("text_selection_search_action_focus_nightly", "Focus Nightly · 搜索", "Ella Nightly · 搜索"),
+            ("text_selection_search_action_focus", "Focus · 搜索", "Ella Focus · 搜索"),
+            ("text_selection_search_action_focus_beta", "Focus Beta · 搜索", "Ella Focus Beta · 搜索"),
+            ("text_selection_search_action_focus_nightly", "Focus Nightly · 搜索", "Ella Focus Nightly · 搜索"),
         ],
     ),
     (
         "app/src/main/res/values-zh-rTW/strings.xml",
         [
-            ("text_selection_search_action_focus", "使用 Focus 搜尋", "使用 Ella 搜尋"),
-            ("text_selection_search_action_focus_beta", "使用 Focus Beta 搜尋", "使用 Ella Beta 搜尋"),
-            ("text_selection_search_action_focus_nightly", "使用 Focus Nightly 搜尋", "使用 Ella Nightly 搜尋"),
+            ("text_selection_search_action_focus", "使用 Focus 搜尋", "使用 Ella Focus 搜尋"),
+            ("text_selection_search_action_focus_beta", "使用 Focus Beta 搜尋", "使用 Ella Focus Beta 搜尋"),
+            ("text_selection_search_action_focus_nightly", "使用 Focus Nightly 搜尋", "使用 Ella Focus Nightly 搜尋"),
         ],
     ),
     (
         "app/src/main/res/values-zh-rHK/strings.xml",
         [
-            ("text_selection_search_action_focus", "喺 Focus 度搜尋", "喺 Ella 度搜尋"),
-            ("text_selection_search_action_focus_beta", "喺 Focus Beta 度搜尋", "喺 Ella Beta 度搜尋"),
-            ("text_selection_search_action_focus_nightly", "喺 Focus Nightly 度搜尋", "喺 Ella Nightly 度搜尋"),
+            ("text_selection_search_action_focus", "喺 Focus 度搜尋", "喺 Ella Focus 度搜尋"),
+            ("text_selection_search_action_focus_beta", "喺 Focus Beta 度搜尋", "喺 Ella Focus Beta 度搜尋"),
+            ("text_selection_search_action_focus_nightly", "喺 Focus Nightly 度搜尋", "喺 Ella Focus Nightly 度搜尋"),
         ],
     ),
 ]:
@@ -2158,7 +2158,7 @@ print("阶段4子任务C补丁全部应用完成")
 # 属删遥测/隐私区块后残留的 import 与调用行；逐行删除含符号的行
 # （import 与单行调用），删后断言两文件零残留。R 导入校正为
 # namespace 对应的 org.mozilla.focus.R（applicationId 改
-# com.ella.browser 不影响 R 所在包）。
+# com.ella.focus 不影响 R 所在包）。
 # ---------------------------------------------------------------------------
 for _rel in ["activity/MainActivity.kt", "settings/SettingsFragment.kt"]:
     _path = kt(_rel)
@@ -2170,7 +2170,7 @@ for _rel in ["activity/MainActivity.kt", "settings/SettingsFragment.kt"]:
     ]
     _text = "".join(_kept)
     _text = _text.replace(
-        "import com.ella.browser.R\n", "import org.mozilla.focus.R\n"
+        "import com.ella.focus.R\n", "import org.mozilla.focus.R\n"
     )
     assert "SettingsPrivacyNoticeSection" not in _text, f"{_rel} 残留 SettingsPrivacyNoticeSection"
     assert "TelemetryUtils" not in _text, f"{_rel} 残留 TelemetryUtils"

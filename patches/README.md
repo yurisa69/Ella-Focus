@@ -1,4 +1,4 @@
-# Ella 补丁集说明
+# Ella Focus 补丁集说明
 
 阶段1补丁只做构建必需的最小改动，不接扩展、不加广告规则、不做品牌大改、不加翻译。
 
@@ -10,9 +10,9 @@
 2. `scripts/fetch-upstream.sh` 把 Focus 的 ABI splits 收窄为只含 arm64-v8a，
    避免一次构建产出三个 ABI 的 APK。
 
-阶段3补丁（应用名 Ella + 扩展最小闭环，图标保持官方 Focus 不动）：
+阶段3补丁（应用名 Ella Focus + 扩展最小闭环，图标保持官方 Focus 不动）：
 
-3. `ella-stage3.py` 在取片后逐处断言应用：应用名改 Ella（main/beta/nightly
+3. `ella-stage3.py` 在取片后逐处断言应用：应用名改 Ella Focus（main/beta/nightly
    的 app.xml）、`feature-addons` 依赖、Components 四件套装配（AMO 集合
    mozilla/Extensions-for-Android，client 用未包装的 GeckoViewFetchClient）、
    FocusApplication 补全扩展初始化回调、浏览器菜单与设置页扩展入口、
@@ -84,8 +84,8 @@ name,url,username,password；「已保存的密码」下方加发丝分割线。
 HTTPS-Only 两处粉色「详细了解」及链接地址删干净；搜索自动完成两处保留。
 HTTPS-Only 开关即时生效监听保留。
 
-阶段23补丁（Mozilla 改 Ella）：设置首页入口与页标题 Mozilla 改 Ella，
-帮助/隐私声明/使用条款/许可信息四行右侧图标删除，「关于 Ella」改「关于」。
+阶段23补丁（Mozilla 改 Ella Focus）：设置首页入口与页标题 Mozilla 改 Ella Focus，
+帮助/隐私声明/使用条款/许可信息四行右侧图标删除，关于页标题改「关于」。
 
 阶段24补丁（加载条跟文字同色）：网页加载条由粉色改跟工具栏文字同色，
 浅色黑、深色白、深黑白自动适配；开关与链接粉色不动。
